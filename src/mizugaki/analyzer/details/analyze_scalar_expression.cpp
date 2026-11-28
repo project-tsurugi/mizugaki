@@ -1480,11 +1480,55 @@ public:
 
         auto result = context_.create<::yugawara::extension::scalar::aggregate_function_call>(
                 expr.region(),
-                factory_(std::move(target)),
+                set_function_descriptor(
+                        *expr.function(),
+                        expr.quantifier() == ast::scalar::set_quantifier::distinct,
+                        std::move(target)),
                 std::move(arguments));
 
         saw_aggregate_ = true;
         return result;
+    }
+
+    /**
+     * @brief returns the descriptor of the built-in set function.
+     * @details The descriptor tells that the function is well-known, only if the SQL syntax decides its semantics
+     *      (see ::yugawara::binding::aggregate_function_info::well_known_kind), and the resolved declaration is
+     *      a built-in function (the user defined functions may have the same names).
+     * @param kind the kind of the built-in set function
+     * @param distinct whether or not the set quantifier is DISTINCT
+     * @param declaration the resolved function declaration
+     * @return the descriptor
+     */
+    [[nodiscard]] ::takatori::descriptor::aggregate_function set_function_descriptor(
+            ast::scalar::builtin_set_function_kind kind,
+            bool distinct,
+            std::shared_ptr<::yugawara::aggregate::declaration const> declaration) {
+        using well_known_kind = ::yugawara::binding::aggregate_function_info::well_known_kind;
+        using declaration_type = ::yugawara::aggregate::declaration;
+        auto id = declaration->definition_id();
+        bool builtin = declaration_type::minimum_builtin_function_id <= id && id < declaration_type::minimum_user_function_id;
+        if (builtin) {
+            switch (kind) {
+                case ast::scalar::builtin_set_function_kind::min:
+                    if (!distinct && declaration->parameter_types().size() == 1) {
+                        return factory_(std::make_shared<::yugawara::binding::aggregate_function_info>(
+                                std::move(declaration),
+                                well_known_kind::min));
+                    }
+                    break;
+                case ast::scalar::builtin_set_function_kind::max:
+                    if (!distinct && declaration->parameter_types().size() == 1) {
+                        return factory_(std::make_shared<::yugawara::binding::aggregate_function_info>(
+                                std::move(declaration),
+                                well_known_kind::max));
+                    }
+                    break;
+                default:
+                    break;
+            }
+        }
+        return factory_(std::move(declaration));
     }
 
     [[nodiscard]] static bool is_applicable(

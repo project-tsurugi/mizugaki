@@ -9,6 +9,9 @@
 
 #include <takatori/scalar/cast.h>
 
+#include <takatori/util/downcast.h>
+
+#include <yugawara/binding/aggregate_function_info.h>
 #include <yugawara/binding/factory.h>
 
 #include <yugawara/aggregate/declaration.h>
@@ -87,6 +90,88 @@ TEST_F(analyze_scalar_expression_set_function_test, builtin_simple) {
             descriptor(func),
             {},
     }));
+}
+
+TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known) {
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 1,
+            "max",
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            true,
+    });
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 2,
+            std::string { "max" }.append(::yugawara::aggregate::declaration::name_suffix_distinct),
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            false,
+    });
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 3,
+            "min",
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            true,
+    });
+    auto well_known = [&](
+            ast::scalar::builtin_set_function_kind kind,
+            std::optional<ast::scalar::set_quantifier> quantifier) {
+        auto r = analyze_scalar_expression(
+                context(),
+                ast::scalar::builtin_set_function_invocation {
+                        kind,
+                        quantifier,
+                        {
+                                literal(number("1")),
+                        },
+                },
+                scope,
+                {});
+        EXPECT_TRUE(r) << diagnostics();
+        auto&& call = ::takatori::util::unsafe_downcast<::yugawara::extension::scalar::aggregate_function_call>(*r);
+        return ::yugawara::binding::unwrap(call.function()).well_known();
+    };
+    using well_known_kind = ::yugawara::binding::aggregate_function_info::well_known_kind;
+    EXPECT_EQ(well_known(ast::scalar::builtin_set_function_kind::max, {}), well_known_kind::max);
+    EXPECT_EQ(well_known(ast::scalar::builtin_set_function_kind::max, ast::scalar::set_quantifier::all), well_known_kind::max);
+    EXPECT_FALSE(well_known(ast::scalar::builtin_set_function_kind::max, ast::scalar::set_quantifier::distinct));
+    EXPECT_EQ(well_known(ast::scalar::builtin_set_function_kind::min, {}), well_known_kind::min);
+    expect_no_error();
+}
+
+TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known_user_defined) {
+    // a user defined function which has the same name as the built-in MAX
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_user_function_id + 1,
+            "max",
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            true,
+    });
+    auto r = analyze_scalar_expression(
+            context(),
+            ast::scalar::builtin_set_function_invocation {
+                    ast::scalar::builtin_set_function_kind::max,
+                    {},
+                    {
+                            literal(number("1")),
+                    },
+            },
+            scope,
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+    auto&& call = ::takatori::util::unsafe_downcast<::yugawara::extension::scalar::aggregate_function_call>(*r);
+    EXPECT_FALSE(::yugawara::binding::unwrap(call.function()).well_known());
 }
 
 TEST_F(analyze_scalar_expression_set_function_test, builtin_args) {
