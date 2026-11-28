@@ -340,7 +340,8 @@ std::shared_ptr<::yugawara::function::provider> function_provider() {
 
 std::shared_ptr<::yugawara::aggregate::provider> set_function_provider() {
     using ::yugawara::aggregate::declaration;
-    auto definition_id = declaration::minimum_user_function_id;
+    // NOTE: the set functions here are built-in ones, as same as jogasaki
+    auto definition_id = declaration::minimum_builtin_function_id;
     namespace tt = ::takatori::type;
     auto provider = std::make_shared<::yugawara::aggregate::configurable_provider>();
     provider->add({ // COUNT(*)
