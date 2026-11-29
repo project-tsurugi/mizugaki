@@ -1548,6 +1548,18 @@ public:
         if (name == builtin_set_function_name(kind::max, false) && parameters == 1) {
             return well_known_kind::max;
         }
+        if (name == builtin_set_function_name(kind::count, false)) {
+            if (parameters == 0) {
+                return well_known_kind::count_rows;
+            }
+            if (parameters == 1) {
+                return well_known_kind::count;
+            }
+            return {};
+        }
+        if (name == builtin_set_function_name(kind::count, true) && parameters == 1) {
+            return well_known_kind::count_distinct;
+        }
         return {};
     }
 

@@ -147,6 +147,93 @@ TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known) {
     expect_no_error();
 }
 
+TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known_count) {
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 1,
+            "count",
+            ttype::int8 {},
+            {},
+            true,
+    });
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 2,
+            "count",
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            true,
+    });
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 3,
+            std::string { "count" }.append(::yugawara::aggregate::declaration::name_suffix_distinct),
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            false,
+    });
+    auto well_known = [&](
+            std::optional<ast::scalar::set_quantifier> quantifier,
+            bool asterisk) {
+        auto invocation = asterisk
+                ? ast::scalar::builtin_set_function_invocation {
+                        ast::scalar::builtin_set_function_kind::count,
+                        quantifier,
+                        {},
+                }
+                : ast::scalar::builtin_set_function_invocation {
+                        ast::scalar::builtin_set_function_kind::count,
+                        quantifier,
+                        {
+                                literal(number("1")),
+                        },
+                };
+        auto r = analyze_scalar_expression(
+                context(),
+                invocation,
+                scope,
+                {});
+        EXPECT_TRUE(r) << diagnostics();
+        auto&& call = ::takatori::util::unsafe_downcast<::yugawara::extension::scalar::aggregate_function_call>(*r);
+        return ::yugawara::binding::unwrap(call.function()).well_known();
+    };
+    using well_known_kind = ::yugawara::binding::aggregate_function_info::well_known_kind;
+    EXPECT_EQ(well_known({}, true), well_known_kind::count_rows);
+    EXPECT_EQ(well_known({}, false), well_known_kind::count);
+    EXPECT_EQ(well_known(ast::scalar::set_quantifier::all, false), well_known_kind::count);
+    EXPECT_EQ(well_known(ast::scalar::set_quantifier::distinct, false), well_known_kind::count_distinct);
+    expect_no_error();
+}
+
+TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known_count_user_defined) {
+    // a user defined function which has the same name as the built-in COUNT
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_user_function_id + 1,
+            "count",
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            true,
+    });
+    auto r = analyze_scalar_expression(
+            context(),
+            ast::scalar::builtin_set_function_invocation {
+                    ast::scalar::builtin_set_function_kind::count,
+                    {},
+                    {
+                            literal(number("1")),
+                    },
+            },
+            scope,
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+    auto&& call = ::takatori::util::unsafe_downcast<::yugawara::extension::scalar::aggregate_function_call>(*r);
+    EXPECT_FALSE(::yugawara::binding::unwrap(call.function()).well_known());
+}
+
 TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known_function_invocation) {
     // the regular function invocation syntax (e.g. `"max"(1)`) also resolves the built-in function
     set_functions_->add(::yugawara::aggregate::declaration {
