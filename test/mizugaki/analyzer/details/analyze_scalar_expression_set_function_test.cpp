@@ -25,6 +25,7 @@
 #include <mizugaki/ast/scalar/binary_expression.h>
 #include <mizugaki/ast/scalar/builtin_set_function_invocation.h>
 #include <mizugaki/ast/scalar/cast_expression.h>
+#include <mizugaki/ast/scalar/function_invocation.h>
 
 #include "test_parent.h"
 
@@ -144,6 +145,35 @@ TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known) {
     EXPECT_FALSE(well_known(ast::scalar::builtin_set_function_kind::max, ast::scalar::set_quantifier::distinct));
     EXPECT_EQ(well_known(ast::scalar::builtin_set_function_kind::min, {}), well_known_kind::min);
     expect_no_error();
+}
+
+TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known_function_invocation) {
+    // the regular function invocation syntax (e.g. `"max"(1)`) also resolves the built-in function
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 1,
+            "max",
+            ttype::int8 {},
+            {
+                    ttype::int8 {},
+            },
+            true,
+    });
+    auto r = analyze_scalar_expression(
+            context(),
+            ast::scalar::function_invocation {
+                    id("max"),
+                    {
+                            literal(number("1")),
+                    },
+            },
+            scope,
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+    auto&& call = ::takatori::util::unsafe_downcast<::yugawara::extension::scalar::aggregate_function_call>(*r);
+    EXPECT_EQ(
+            ::yugawara::binding::unwrap(call.function()).well_known(),
+            ::yugawara::binding::aggregate_function_info::well_known_kind::max);
 }
 
 TEST_F(analyze_scalar_expression_set_function_test, builtin_well_known_user_defined) {

@@ -1,5 +1,7 @@
 #include <mizugaki/analyzer/details/analyze_scalar_expression.h>
 
+#include <optional>
+#include <string>
 #include <vector>
 
 #include <takatori/type/primitive.h>
@@ -1233,7 +1235,7 @@ public:
             }
             auto result = context_.create<::yugawara::extension::scalar::aggregate_function_call>(
                     expr.region(),
-                    factory_(std::move(target)),
+                    set_function_descriptor(std::move(target)),
                     std::move(arguments));
             saw_aggregate_ = true;
             return result;
@@ -1423,10 +1425,9 @@ public:
     [[nodiscard]] std::unique_ptr<tscalar::expression> operator()(
             ast::scalar::builtin_set_function_invocation const& expr,
             value_context const&) {
-        std::string function_name { to_string_view(*expr.function()) };
-        if (expr.quantifier() == ast::scalar::set_quantifier::distinct) {
-            function_name.append(yugawara::aggregate::declaration::name_suffix_distinct);
-        }
+        auto function_name = builtin_set_function_name(
+                *expr.function(),
+                expr.quantifier() == ast::scalar::set_quantifier::distinct);
 
         ::takatori::util::reference_vector<tscalar::expression> arguments {};
         arguments.reserve(expr.arguments().size());
@@ -1480,10 +1481,7 @@ public:
 
         auto result = context_.create<::yugawara::extension::scalar::aggregate_function_call>(
                 expr.region(),
-                set_function_descriptor(
-                        *expr.function(),
-                        expr.quantifier() == ast::scalar::set_quantifier::distinct,
-                        std::move(target)),
+                set_function_descriptor(std::move(target)),
                 std::move(arguments));
 
         saw_aggregate_ = true;
@@ -1491,44 +1489,66 @@ public:
     }
 
     /**
-     * @brief returns the descriptor of the built-in set function.
-     * @details The descriptor tells that the function is well-known, only if the SQL syntax decides its semantics
-     *      (see ::yugawara::binding::aggregate_function_info::well_known_kind), and the resolved declaration is
-     *      a built-in function (the user defined functions may have the same names).
+     * @brief returns the name of the built-in set function declaration.
      * @param kind the kind of the built-in set function
      * @param distinct whether or not the set quantifier is DISTINCT
+     * @return the function name
+     */
+    [[nodiscard]] static std::string builtin_set_function_name(ast::scalar::builtin_set_function_kind kind, bool distinct) {
+        std::string result { to_string_view(kind) };
+        if (distinct) {
+            result.append(yugawara::aggregate::declaration::name_suffix_distinct);
+        }
+        return result;
+    }
+
+    /**
+     * @brief returns the descriptor of the given set function.
+     * @details The descriptor tells that the function is well-known (see find_well_known_kind()).
      * @param declaration the resolved function declaration
      * @return the descriptor
      */
     [[nodiscard]] ::takatori::descriptor::aggregate_function set_function_descriptor(
-            ast::scalar::builtin_set_function_kind kind,
-            bool distinct,
             std::shared_ptr<::yugawara::aggregate::declaration const> declaration) {
-        using well_known_kind = ::yugawara::binding::aggregate_function_info::well_known_kind;
-        using declaration_type = ::yugawara::aggregate::declaration;
-        auto id = declaration->definition_id();
-        bool builtin = declaration_type::minimum_builtin_function_id <= id && id < declaration_type::minimum_user_function_id;
-        if (builtin) {
-            switch (kind) {
-                case ast::scalar::builtin_set_function_kind::min:
-                    if (!distinct && declaration->parameter_types().size() == 1) {
-                        return factory_(std::make_shared<::yugawara::binding::aggregate_function_info>(
-                                std::move(declaration),
-                                well_known_kind::min));
-                    }
-                    break;
-                case ast::scalar::builtin_set_function_kind::max:
-                    if (!distinct && declaration->parameter_types().size() == 1) {
-                        return factory_(std::make_shared<::yugawara::binding::aggregate_function_info>(
-                                std::move(declaration),
-                                well_known_kind::max));
-                    }
-                    break;
-                default:
-                    break;
-            }
+        if (auto well_known = find_well_known_kind(*declaration)) {
+            return factory_(std::make_shared<::yugawara::binding::aggregate_function_info>(
+                    std::move(declaration),
+                    *well_known));
         }
         return factory_(std::move(declaration));
+    }
+
+    /**
+     * @brief returns the well-known kind of the given set function.
+     * @details The function is well-known only if it is a built-in function (the user defined functions may have
+     *      the same names), and its name and parameters decide its semantics
+     *      (see ::yugawara::binding::aggregate_function_info::well_known_kind).
+     *      The name of the built-in function also tells whether or not the set quantifier is `DISTINCT`
+     *      (see ::yugawara::aggregate::declaration::name_suffix_distinct), so that this decides the same kind for
+     *      both the built-in set function syntax (e.g. `MAX(x)`) and the regular function invocation syntax
+     *      (e.g. `"max"(x)`).
+     * @param declaration the resolved function declaration
+     * @return the well-known kind of the function
+     * @return empty if the function is not well-known
+     */
+    [[nodiscard]] static std::optional<::yugawara::binding::aggregate_function_info::well_known_kind> find_well_known_kind(
+            ::yugawara::aggregate::declaration const& declaration) {
+        using well_known_kind = ::yugawara::binding::aggregate_function_info::well_known_kind;
+        using declaration_type = ::yugawara::aggregate::declaration;
+        auto id = declaration.definition_id();
+        if (id < declaration_type::minimum_builtin_function_id || declaration_type::minimum_user_function_id <= id) {
+            return {};
+        }
+        using kind = ast::scalar::builtin_set_function_kind;
+        auto&& name = declaration.name();
+        auto parameters = declaration.parameter_types().size();
+        if (name == builtin_set_function_name(kind::min, false) && parameters == 1) {
+            return well_known_kind::min;
+        }
+        if (name == builtin_set_function_name(kind::max, false) && parameters == 1) {
+            return well_known_kind::max;
+        }
+        return {};
     }
 
     [[nodiscard]] static bool is_applicable(
