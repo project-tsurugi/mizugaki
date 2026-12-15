@@ -104,6 +104,15 @@ On the other hand, this never generates a hidden primary key column for the tabl
       * `INT`, `BIGINT`, `DECIMAL(*, *)`
     * `EXTRACT(<field> FROM T)`
       * `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` (as same as jogasaki for each field)
+    * `CURRENT_DATE`
+  * the built-in functions above are deterministic, except:
+    * `CURRENT_DATE`, as it reads the current date
+    * the ones that take `TIMESTAMP WITH TIME ZONE`, as jogasaki converts it with the time zone setting of the server
+  * the following user-defined function (not deterministic, as same as the user-defined functions in jogasaki)
+    * `usf`
+      * parameters:
+        * `a: INT`
+      * return type: `INT`
 * aggregate functions
   * `COUNT(*)`
   * `COUNT(T)`, `COUNT(DISTINCT T)`, `MIN(T)`, `MAX(T)`

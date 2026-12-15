@@ -234,18 +234,32 @@ std::shared_ptr<::yugawara::storage::provider> storage_provider() {
 static void add_builtin_functions(::yugawara::function::configurable_provider& provider) {
     using ::yugawara::function::declaration;
     namespace tt = ::takatori::type;
+    using ::yugawara::function::function_feature;
     auto definition_id = declaration::minimum_builtin_function_id;
-    auto add = [&](
+    auto add_with_features = [&](
             std::string_view name,
             declaration::type_pointer return_type,
-            std::vector<declaration::type_pointer> parameter_types) {
+            std::vector<declaration::type_pointer> parameter_types,
+            declaration::feature_set_type features) {
         provider.add(std::make_shared<declaration>(
                 ++definition_id,
                 declaration::name_type { name },
                 std::move(return_type),
                 std::move(parameter_types),
-                declaration::feature_set_type { ::yugawara::function::function_feature::scalar_function }));
+                features));
     };
+    // NOTE: add() declares deterministic functions; use add_with_features() for the others
+    auto add = [&](
+            std::string_view name,
+            declaration::type_pointer return_type,
+            std::vector<declaration::type_pointer> parameter_types) {
+        add_with_features(
+                name,
+                std::move(return_type),
+                std::move(parameter_types),
+                { function_feature::scalar_function, function_feature::deterministic });
+    };
+    declaration::feature_set_type const non_deterministic { function_feature::scalar_function };
     declaration::type_pointer const int4 = std::make_shared<tt::int4>();
     declaration::type_pointer const int8 = std::make_shared<tt::int8>();
     declaration::type_pointer const float4 = std::make_shared<tt::float4>();
@@ -264,6 +278,9 @@ static void add_builtin_functions(::yugawara::function::configurable_provider& p
     for (auto&& type : { varchar, varbinary, clob, blob }) {
         add("octet_length", int8, { type });
     }
+
+    // CURRENT_DATE - not deterministic, as it reads the current date
+    add_with_features("current_date", date, {}, non_deterministic);
 
     // SUBSTRING(T FROM BIGINT [FOR BIGINT])
     for (auto&& type : { varchar, varbinary }) {
@@ -284,35 +301,39 @@ static void add_builtin_functions(::yugawara::function::configurable_provider& p
     }
 
     // EXTRACT(<field> FROM T)
+    // NOTE: the ones for TIMESTAMP WITH TIME ZONE are not deterministic,
+    //       as jogasaki converts the argument with the time zone setting of the server
     for (auto&& name : { "extract_year", "extract_month", "extract_day" }) {
-        for (auto&& type : { date, timestamp, timestamp_tz }) {
+        for (auto&& type : { date, timestamp }) {
             add(name, int4, { type });
         }
+        add_with_features(name, int4, { timestamp_tz }, non_deterministic);
     }
     for (auto&& name : { "extract_hour", "extract_minute" }) {
-        for (auto&& type : { time, timestamp, timestamp_tz }) {
+        for (auto&& type : { time, timestamp }) {
             add(name, int4, { type });
         }
+        add_with_features(name, int4, { timestamp_tz }, non_deterministic);
     }
-    for (auto&& type : { time, timestamp, timestamp_tz }) {
+    for (auto&& type : { time, timestamp }) {
         add("extract_second", decimal, { type, int4 });
     }
+    add_with_features("extract_second", decimal, { timestamp_tz, int4 }, non_deterministic);
     for (auto&& name : { "extract_timezone_hour", "extract_timezone_minute" }) {
-        add(name, int4, { timestamp_tz });
+        add_with_features(name, int4, { timestamp_tz }, non_deterministic);
     }
     for (auto&& name : { "date", "extract_year_to_month", "extract_year_to_day" }) {
-        for (auto&& type : { date, timestamp, timestamp_tz }) {
+        for (auto&& type : { date, timestamp }) {
             add(name, date, { type });
         }
+        add_with_features(name, date, { timestamp_tz }, non_deterministic);
     }
     for (auto&& name : { "extract_year_to_hour", "extract_year_to_minute" }) {
-        for (auto&& type : { timestamp, timestamp_tz }) {
-            add(name, type, { type });
-        }
+        add(name, timestamp, { timestamp });
+        add_with_features(name, timestamp_tz, { timestamp_tz }, non_deterministic);
     }
-    for (auto&& type : { timestamp, timestamp_tz }) {
-        add("extract_year_to_second", type, { type, int4 });
-    }
+    add("extract_year_to_second", timestamp, { timestamp, int4 });
+    add_with_features("extract_year_to_second", timestamp_tz, { timestamp_tz, int4 }, non_deterministic);
 }
 
 std::shared_ptr<::yugawara::function::provider> function_provider() {
@@ -334,6 +355,15 @@ std::shared_ptr<::yugawara::function::provider> function_provider() {
                     tt::int8 {}, // a:BIGINT
             },
             { ::yugawara::function::function_feature::table_valued_function },
+    });
+    provider->add({ // usf(a:INT) -> INT, not deterministic as same as the user-defined functions in jogasaki
+            ++definition_id,
+            "usf",
+            tt::int4 {},
+            {
+                    tt::int4 {}, // a:INT
+            },
+            { ::yugawara::function::function_feature::scalar_function },
     });
     return provider;
 }
