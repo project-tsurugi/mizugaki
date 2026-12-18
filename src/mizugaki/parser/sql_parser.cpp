@@ -8,8 +8,6 @@
 #include <mizugaki/parser/sql_driver.h>
 #include <mizugaki/parser/sql_scanner.h>
 
-#include "sql_tree_validator.h"
-
 namespace mizugaki::parser {
 
 using ::takatori::document::basic_document;
@@ -63,15 +61,10 @@ sql_parser::result_type sql_parser::operator()(takatori::util::maybe_shared_ptr<
         return std::move(driver.result());
     }
     if (driver.result().has_value()) {
-        sql_tree_validator checker {
-                options_.tree_node_limit(),
-                options_.tree_depth_limit(),
-        };
-        if (auto diagnostic = checker(*driver.result().value())) {
-            return std::move(*diagnostic);
-        }
-        driver.result().max_tree_depth() = checker.last_max_depth();
-        driver.result().tree_node_count() = checker.last_node_count();
+        // the tree counter has already validated all nodes while parsing
+        auto&& counter = driver.tree_counter();
+        driver.result().max_tree_depth() = counter.max_height();
+        driver.result().tree_node_count() = counter.node_count();
     }
 
     return std::move(driver.result());

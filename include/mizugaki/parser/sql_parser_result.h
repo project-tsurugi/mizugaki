@@ -91,6 +91,7 @@ public:
 
     /**
      * @brief returns the number of nodes in the AST.
+     * @details This may be slightly larger than the actual number of nodes in the AST.
      * @return the number of nodes in the AST
      * @return 0 if the valid AST does not exist
      * @return 0 if the check mechanism is not enabled
@@ -104,7 +105,7 @@ public:
      * @brief returns the depth of the AST.
      * @return the depth of the AST
      * @return 0 if the valid AST does not exist
-     * @return 0 if the check mechanism is not enabled
+     * @return 0 if the check mechanism is not enabled, or the tree depth limit is not set
      */
     [[nodiscard]] std::size_t& max_tree_depth() noexcept;
 
