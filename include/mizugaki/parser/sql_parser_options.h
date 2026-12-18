@@ -43,7 +43,7 @@ public:
      * @brief returns limits of each syntactic element.
      * @details the limits are used to restrict the number of elements in the AST.
      *      Each default limit is 0, which means no limit.
-     * @return the map of limit sof each syntactic element
+     * @return the map of limits of each syntactic element
      */
     [[nodiscard]] sql_parser_element_map<size_type>& element_limits() noexcept;
 
@@ -52,26 +52,26 @@ public:
 
     /**
      * @brief sets the limit of the number of nodes in syntax tree.
-     * @param depth the limit of the number of nodes in syntax tree, or 0 to disable to limit
+     * @param count the limit of the number of nodes in syntax tree, or 0 to disable to limit
      * @see default_tree_node_limit
-     * @note The number of nodes includes the nodes which the parser has created but dropped.
+     * @note The number of nodes may be counted slightly larger than the actual one.
      */
     [[nodiscard]] size_type& tree_node_limit() noexcept;
 
-    /// @copydoc limit_tree_depth()
+    /// @copydoc tree_node_limit()
     [[nodiscard]] size_type const& tree_node_limit() const noexcept;
 
     /**
      * @brief sets the limit of syntax tree depth.
      * @param depth the limit of syntax tree depth, or 0 to disable to limit
-     * @see default_limit_tree_depth
+     * @see default_tree_depth_limit
      * @attention If this is 0, the parser does not limit the depth of syntax tree while parsing,
      *      and destroying an extremely deep tree may exhaust the stack, even if tree_node_limit() is set.
      *      Otherwise, the parser stops as soon as a part of the tree exceeds the limit.
      */
     [[nodiscard]] size_type& tree_depth_limit() noexcept;
 
-    /// @copydoc limit_tree_depth()
+    /// @copydoc tree_depth_limit()
     [[nodiscard]] size_type const& tree_depth_limit() const noexcept;
 
     /**
