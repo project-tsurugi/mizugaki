@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <string_view>
 
 #include <mizugaki/ast/statement/schema_definition.h>
@@ -47,6 +48,24 @@ protected:
         auto d = result.diagnostic();
         EXPECT_EQ(d.code(), sql_parser_code::exceed_number_of_elements);
     }
+
+    void expect_syntax_error(sql_parser_result const& result) {
+        if (result.has_value()) {
+            ADD_FAILURE() << *result.value();
+            return;
+        }
+        if (!result.has_diagnostic()) {
+            ADD_FAILURE() << "no diagnostics";
+            return;
+        }
+        auto d = result.diagnostic();
+        EXPECT_EQ(d.code(), sql_parser_code::unexpected_token);
+    }
+
+    // a statement with a syntax error:
+    // the tree is not validated after parsing if there is a syntax error,
+    // so that following tests can tell whether the tree depth is validated while parsing
+    static constexpr std::string_view syntax_error = "; SELECT 1 FROM t );";
 };
 
 TEST_F(sql_parser_limit_test, statement_ok) {
@@ -427,6 +446,80 @@ TEST_F(sql_parser_limit_test, string_literal_concatenation_exceed) {
     parser.options().element_limits()[element_kind::string_literal_concatenation] = 2;
 
     std::string content{R"(VALUES ('c0' 'c1' 'c2' 'c3'))"};
+    auto r = parser("-", content);
+    expect_exceed(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_depth_while_parsing_left_ok) {
+    auto parser = default_parser();
+
+    // depth = 10
+    std::string content { "SELECT 1 + 1 + 1 + 1 + 1 + 1" };
+    content += syntax_error;
+    auto r = parser("-", content);
+    expect_syntax_error(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_depth_while_parsing_left_exceed) {
+    auto parser = default_parser();
+
+    // depth = 11
+    std::string content { "SELECT 1 + 1 + 1 + 1 + 1 + 1 + 1" };
+    content += syntax_error;
+    auto r = parser("-", content);
+    expect_exceed(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_depth_while_parsing_right_ok) {
+    auto parser = default_parser();
+
+    // depth = 10: the innermost -(1) is folded into a literal
+    std::string content { "SELECT -(-(-(-(-(-(1))))))" };
+    content += syntax_error;
+    auto r = parser("-", content);
+    expect_syntax_error(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_depth_while_parsing_right_exceed) {
+    auto parser = default_parser();
+
+    // depth = 11: the innermost -(1) is folded into a literal
+    std::string content { "SELECT -(-(-(-(-(-(-(1)))))))" };
+    content += syntax_error;
+    auto r = parser("-", content);
+    expect_exceed(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_node_while_parsing_exceed) {
+    auto parser = default_parser();
+    parser.options().tree_depth_limit() = 0;
+
+    // 40 columns have more than 100 nodes
+    std::string content { "SELECT 1" };
+    for (std::size_t i = 1; i < 40; ++i) {
+        content += ", 1";
+    }
+    content += syntax_error;
+    auto r = parser("-", content);
+    expect_exceed(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_depth_while_parsing_next_value_for_ok) {
+    auto parser = default_parser();
+
+    // depth = 10, the parser replaces the argument of NEXT VALUE FOR for each qualified name
+    std::string content { "SELECT NEXT VALUE FOR a.b.c.d.e" };
+    content += syntax_error;
+    auto r = parser("-", content);
+    expect_syntax_error(r);
+}
+
+TEST_F(sql_parser_limit_test, tree_depth_while_parsing_next_value_for_exceed) {
+    auto parser = default_parser();
+
+    // depth = 11
+    std::string content { "SELECT NEXT VALUE FOR a.b.c.d.e.f" };
+    content += syntax_error;
     auto r = parser("-", content);
     expect_exceed(r);
 }

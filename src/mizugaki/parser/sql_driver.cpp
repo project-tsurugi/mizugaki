@@ -45,6 +45,10 @@ maybe_shared_ptr<document_type const> const& sql_driver::document() const noexce
     return document_;
 }
 
+sql_tree_height_counter& sql_driver::tree_counter() noexcept {
+    return tree_counter_;
+}
+
 sql_driver::result_type& sql_driver::result() noexcept {
     return result_;
 }
@@ -268,6 +272,7 @@ sql_driver::node_ptr<ast::scalar::expression> sql_driver::try_merge_identifier_c
             if (auto replaced = try_merge_identifier_chain(v.arguments()[0], identifier)) {
                 v.region() = v.region() | replaced->region();
                 v.arguments()[0] = std::move(replaced);
+                check_tree_limits(v); // re-checks after its child was replaced
                 return std::move(qualifier);
             }
         }

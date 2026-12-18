@@ -1,11 +1,14 @@
 #pragma once
 
+#include <exception>
 #include <limits>
 #include <optional>
+#include <type_traits>
 
 #include <cstddef>
 
 #include <mizugaki/ast/common/vector.h>
+#include <mizugaki/ast/node.h>
 #include <mizugaki/ast/name/name.h>
 #include <mizugaki/ast/name/simple.h>
 #include <mizugaki/ast/type/type.h>
@@ -15,6 +18,7 @@
 #include <mizugaki/parser/sql_parser_result.h>
 #include <mizugaki/parser/sql_parser_code.h>
 #include <mizugaki/parser/sql_parser_element_kind.h>
+#include <mizugaki/parser/sql_tree_height_counter.h>
 
 namespace mizugaki::parser {
 
@@ -33,6 +37,17 @@ public:
 
     template<class T>
     using node_ptr = std::unique_ptr<T>;
+
+    /**
+     * @brief an exception which aborts parsing, because the syntax tree exceeds the limits of tree_counter().
+     * @details The diagnostic is stored into result() before this is thrown.
+     */
+    class tree_limit_exceeded : public std::exception {
+    public:
+        [[nodiscard]] char const* what() const noexcept override {
+            return "SQL syntax tree exceeds the limits";
+        }
+    };
 
     explicit sql_driver(::takatori::util::maybe_shared_ptr<document_type const> document) noexcept;
 
@@ -73,9 +88,27 @@ public:
 
     [[nodiscard]] location_type leading_description_comment(location_type token) const;
 
+    /**
+     * @brief returns the counter of the syntax tree, which accepts individual nodes created by node().
+     * @return the tree counter, which is disabled by default
+     */
+    [[nodiscard]] sql_tree_height_counter& tree_counter() noexcept;
+
+    /**
+     * @brief creates a new node, and passes it to tree_counter().
+     * @tparam T the node type
+     * @tparam Args the constructor parameter types
+     * @param args the constructor arguments
+     * @return the created node
+     * @throws tree_limit_exceeded if the node exceeds the limits of tree_counter()
+     */
     template<class T, class... Args>
     [[nodiscard]] node_ptr<T> node(Args&&... args) {
-        return std::make_unique<T>(std::forward<Args>(args)...);
+        auto result = std::make_unique<T>(std::forward<Args>(args)...);
+        if constexpr (std::is_base_of_v<ast::node, T>) {
+            check_tree_limits(*result);
+        }
+        return result;
     }
 
     template<class T>
@@ -148,6 +181,22 @@ private:
     std::size_t max_expected_candidates_ {};
     ::takatori::util::optional_ptr<sql_parser_element_map<std::size_t> const> element_limits_;
     bool enable_description_comments_ { true };
+    sql_tree_height_counter tree_counter_ { 0, 0 };
+
+    /**
+     * @brief checks whether the syntax tree exceeds the limits of tree_counter(), by passing the node to it.
+     * @details Call this again after replacing the children of the node.
+     * @tparam T the node type
+     * @param element the target node
+     * @throws tree_limit_exceeded if the node exceeds the limits of tree_counter()
+     */
+    template<class T>
+    void check_tree_limits(T const& element) {
+        if (auto diagnostic = tree_counter_.accept(element)) {
+            result_ = std::move(*diagnostic);
+            throw tree_limit_exceeded {};
+        }
+    }
 
     [[nodiscard]] std::vector<location_type> comments_in_range(
             location_type::position_type from,

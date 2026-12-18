@@ -43,6 +43,11 @@ sql_parser::result_type sql_parser::operator()(takatori::util::maybe_shared_ptr<
     driver.max_expected_candidates() = options_.max_expected_candidates();
     driver.element_limits() = options_.element_limits();
     driver.enable_description_comments() = options_.enable_description_comments();
+    driver.tree_counter() = sql_tree_height_counter {
+            options_.tree_node_limit(),
+            options_.tree_depth_limit(),
+            driver.document(),
+    };
 
     sql_parser_generated parser { scanner, driver };
 
@@ -51,7 +56,12 @@ sql_parser::result_type sql_parser::operator()(takatori::util::maybe_shared_ptr<
     parser.set_debug_stream(std::cout);
 #endif // YYDEBUG
 
-    parser.parse();
+    try {
+        parser.parse();
+    } catch (sql_driver::tree_limit_exceeded const&) {
+        // the parser has already destroyed its symbols, and the diagnostic is in the driver
+        return std::move(driver.result());
+    }
     if (driver.result().has_value()) {
         sql_tree_validator checker {
                 options_.tree_node_limit(),

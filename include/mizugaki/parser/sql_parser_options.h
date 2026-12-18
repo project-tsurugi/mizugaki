@@ -51,9 +51,10 @@ public:
     [[nodiscard]] sql_parser_element_map<size_type> const& element_limits() const noexcept;
 
     /**
-     * @brief sets the limit of syntax tree depth.
-     * @param depth the limit of syntax tree depth, or 0 to disable to limit
-     * @see default_limit_tree_depth
+     * @brief sets the limit of the number of nodes in syntax tree.
+     * @param depth the limit of the number of nodes in syntax tree, or 0 to disable to limit
+     * @see default_tree_node_limit
+     * @note The number of nodes includes the nodes which the parser has created but dropped.
      */
     [[nodiscard]] size_type& tree_node_limit() noexcept;
 
@@ -64,6 +65,9 @@ public:
      * @brief sets the limit of syntax tree depth.
      * @param depth the limit of syntax tree depth, or 0 to disable to limit
      * @see default_limit_tree_depth
+     * @attention If this is 0, the parser does not limit the depth of syntax tree while parsing,
+     *      and destroying an extremely deep tree may exhaust the stack, even if tree_node_limit() is set.
+     *      Otherwise, the parser stops as soon as a part of the tree exceeds the limit.
      */
     [[nodiscard]] size_type& tree_depth_limit() noexcept;
 
