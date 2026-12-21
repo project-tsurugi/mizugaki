@@ -72,6 +72,15 @@ Available options:
 * `-allow_context_independent_null`
   * allow `NULL` literals which do not have any type context (e.g. `SELECT NULL`), instead of reporting `missing_context_of_null`
   * this corresponds to `mizugaki::analyzer::sql_analyzer_options::allow_context_independent_null()`, and its default value is `false`
+* `-stack_guard_size_kb=<size>`
+  * run the whole process in a stack guard region of this size in KiB (see `takatori::util::run_with_stack_guard()`), and report an error instead of crashing if the statements are too deep
+  * it must be greater than `-stack_guard_margin_kb`, and at most `2097152` (2 GiB)
+  * default: `8192` (`takatori::util::stack_guard_default_size`)
+  * `0` runs without the stack guard
+  * if takatori is built without the stack guard, this runs on the current stack, and deep statements may crash
+* `-stack_guard_margin_kb=<size>`
+  * the margin in KiB at the end of the stack guard region, which must be at least `64`
+  * default: `256` (`takatori::util::stack_guard_default_margin`)
 * `-echo`
   * print the processing SQL snippet
 * `-quiet`

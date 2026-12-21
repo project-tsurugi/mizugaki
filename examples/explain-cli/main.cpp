@@ -20,6 +20,7 @@
 
 #include <takatori/util/exception.h>
 #include <takatori/util/optional_ptr.h>
+#include <takatori/util/stack_guard.h>
 
 #include <yugawara/compiler.h>
 #include <yugawara/compiler_options.h>
@@ -160,6 +161,8 @@ DEFINE_string(remote_tables, "", "remote tables (table:location_id[:location_nam
 DEFINE_bool(allow_empty_locations, false, "allows steps which cannot be executed in any locations, implies -locations"); // NOLINT
 DEFINE_string(remote_kinds, "universe", "kinds of elements which can be executed in remote locations (universe or phase1, transient)"); // NOLINT
 DEFINE_bool(allow_context_independent_null, false, "allows NULL literals without type context, as same as sql_analyzer_options::allow_context_independent_null()"); // NOLINT
+DEFINE_uint64(stack_guard_size_kb, ::takatori::util::stack_guard_default_size / 1024UL, "runs the whole process (parse, analyze, compile, print, and release) in a stack guard region of this size in KiB (0: without the stack guard)"); // NOLINT
+DEFINE_uint64(stack_guard_margin_kb, ::takatori::util::stack_guard_default_margin / 1024UL, "margin in KiB at the end of the stack guard region (at least 64)"); // NOLINT
 
 static int do_main() {
     std::string path;
@@ -276,7 +279,21 @@ int main(int argc, char* argv[]) noexcept(false) {
         return 1;
     }
     try {
-        return do_main();
+        if (FLAGS_stack_guard_size_kb == 0) {
+            return do_main();
+        }
+        try {
+            return ::takatori::util::run_with_stack_guard(
+                    [] { return do_main(); },
+                    FLAGS_stack_guard_size_kb * 1024UL,
+                    FLAGS_stack_guard_margin_kb * 1024UL);
+        } catch (::takatori::util::stack_guard_error const& e) {
+            std::cerr << "failed to process SQL: the statement is too complex (stack guard)\n"
+                    << "  stack_guard_size_kb: " << FLAGS_stack_guard_size_kb << '\n'
+                    << "  stack_guard_margin_kb: " << FLAGS_stack_guard_margin_kb << '\n'
+                    << "  message: " << e.what() << '\n';
+            return 4;
+        }
     } catch (std::exception& e) {
         std::cerr << "what: " << e.what() << "\n";
         ::takatori::util::print_trace(std::cerr, e);
