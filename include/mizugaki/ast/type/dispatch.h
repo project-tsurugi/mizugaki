@@ -2,6 +2,7 @@
 
 #include <takatori/util/exception.h>
 #include <takatori/util/callback.h>
+#include <takatori/util/stack_guard.h>
 #include <takatori/util/string_builder.h>
 
 #include <mizugaki/ast/type/type.h>
@@ -52,6 +53,7 @@ template<
         class E,
         class... Args>
 inline auto dispatch(Callback&& callback, E&& object, Args&&... args) {
+    ::takatori::util::check_stack_guard();
     using ::takatori::util::polymorphic_callback;
     switch (object.node_kind()) {
         case kind::unknown: return polymorphic_callback<type_of_t<kind::unknown>>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
