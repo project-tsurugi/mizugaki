@@ -32,6 +32,7 @@
 #include <takatori/util/finalizer.h>
 #include <takatori/util/string_builder.h>
 
+#include <yugawara/analyzer/balanced_binary.h>
 #include <yugawara/binding/factory.h>
 #include <yugawara/type/conversion.h>
 
@@ -960,24 +961,20 @@ private:
         variables.reserve(1);
         variables.emplace_back(v_target, left.release());
 
-        std::unique_ptr<tscalar::expression> body {};
+        std::vector<std::unique_ptr<tscalar::expression>> terms {};
+        terms.reserve(elements.size());
         for (auto&& element : elements) {
-            auto cmp = context_.create<tscalar::compare>(
+            terms.emplace_back(context_.create<tscalar::compare>(
                     element->region(),
                     tscalar::comparison_operator::equal,
                     context_.create<tscalar::variable_reference>(v_target.region(), v_target),
-                    std::move(element));
-            if (!body) {
-                body = std::move(cmp);
-            } else {
-                auto region = cmp->region();
-                body = std::make_unique<tscalar::binary>(
-                        tscalar::binary_operator::conditional_or,
-                        std::move(body),
-                        std::move(cmp));
-                body->region() = region;
-            }
+                    std::move(element)));
         }
+        // NOTE: nested IN predicates multiply the depth of the expression by the depth of this disjunction
+        auto body = ::yugawara::analyzer::make_balanced_binary(
+                tscalar::binary_operator::conditional_or,
+                std::move(terms),
+                context_.convert(values.region()));
         std::unique_ptr<tscalar::expression> result {
                 context_.create<tscalar::let>(
                         expr.region(),

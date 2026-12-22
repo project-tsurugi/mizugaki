@@ -1,5 +1,10 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <vector>
+
 #include <takatori/descriptor/variable.h>
 
 #include <takatori/type/primitive.h>
@@ -10,6 +15,7 @@
 #include <takatori/value/character.h>
 #include <takatori/value/octet.h>
 
+#include <takatori/scalar/binary.h>
 #include <takatori/scalar/immediate.h>
 #include <takatori/scalar/variable_reference.h>
 
@@ -202,6 +208,47 @@ inline ::takatori::util::optional_ptr<T const> find_prev(trelation::expression::
 template<class T = trelation::expression, class U = trelation::expression>
 inline ::takatori::util::optional_ptr<T const> find_prev(U const& node) {
     return find_prev<T>(node.input());
+}
+
+/// @private
+inline void connected_terms(
+        tscalar::expression const& expr,
+        tscalar::binary_operator op,
+        std::vector<tscalar::expression const*>& results) {
+    if (auto binary = downcast<tscalar::binary>(&expr); binary && binary->operator_kind() == op) {
+        connected_terms(binary->left(), op, results);
+        connected_terms(binary->right(), op, results);
+        return;
+    }
+    results.emplace_back(std::addressof(expr));
+}
+
+/**
+ * @brief returns the terms connected by the binary operator, from left to right.
+ * @param expr the target expression
+ * @param op the binary operator
+ * @return the terms, or only the expression itself if it is not connected by the operator
+ */
+inline std::vector<tscalar::expression const*> connected_terms(
+        tscalar::expression const& expr,
+        tscalar::binary_operator op) {
+    std::vector<tscalar::expression const*> results {};
+    connected_terms(expr, op, results);
+    return results;
+}
+
+/**
+ * @brief returns the maximum number of the levels of the binary operator over the terms connected by it.
+ * @param expr the target expression
+ * @param op the binary operator
+ * @return the number of levels, or 0 if the expression is not connected by the operator
+ * @see connected_terms()
+ */
+inline std::size_t depth_of(tscalar::expression const& expr, tscalar::binary_operator op) {
+    if (auto binary = downcast<tscalar::binary>(&expr); binary && binary->operator_kind() == op) {
+        return 1 + std::max(depth_of(binary->left(), op), depth_of(binary->right(), op));
+    }
+    return 0;
 }
 
 } // namespace mizugaki::analyzer::testing

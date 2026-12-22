@@ -1,5 +1,9 @@
 #include <mizugaki/analyzer/details/analyze_scalar_expression.h>
 
+#include <memory>
+#include <string>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include <takatori/type/primitive.h>
@@ -12,6 +16,8 @@
 
 #include <takatori/relation/scan.h>
 #include <takatori/relation/project.h>
+
+#include <takatori/util/clonable.h>
 
 #include <yugawara/binding/extract.h>
 
@@ -1002,6 +1008,42 @@ TEST_F(analyze_scalar_expression_predicate_test, pattern_match_predicate_invalid
             literal(string("'p%'")),
             erroneous_expression(),
     });
+}
+
+TEST_F(analyze_scalar_expression_predicate_test, in_predicate_values_many) {
+    // the depth of expression must not be proportional to the number of values
+    constexpr int count = 100;
+    std::vector<std::unique_ptr<ast::scalar::expression>> values {};
+    values.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        values.emplace_back(::takatori::util::clone_unique(literal(number(std::to_string(i)))));
+    }
+    auto r = analyze_scalar_expression(
+            context(),
+            ast::scalar::in_predicate {
+                    literal(number("1")),
+                    ast::query::table_value_constructor { std::move(values) },
+            },
+            scope,
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+
+    auto vs = collect_let_variables(*r);
+    ASSERT_EQ(vs.size(), 1);
+    auto&& body = downcast<tscalar::let>(*r).body();
+
+    auto terms = connected_terms(body, tscalar::binary_operator::conditional_or);
+    ASSERT_EQ(terms.size(), count);
+    for (int i = 0; i < count; ++i) {
+        EXPECT_EQ(*terms[i], (tscalar::compare {
+                tscalar::comparison_operator::equal,
+                vref(vs[0]),
+                immediate(i),
+        }));
+    }
+    // NOTE: just a loose limit, which is much less than the number of terms
+    EXPECT_LE(depth_of(body, tscalar::binary_operator::conditional_or), 20);
 }
 
 } // namespace mizugaki::analyzer::details
