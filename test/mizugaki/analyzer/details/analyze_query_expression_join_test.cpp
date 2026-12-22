@@ -1,5 +1,9 @@
 #include <mizugaki/analyzer/details/analyze_query_expression.h>
 
+#include <memory>
+#include <string>
+#include <vector>
+
 #include <gtest/gtest.h>
 
 #include <takatori/type/primitive.h>
@@ -18,6 +22,9 @@
 #include <takatori/relation/intermediate/aggregate.h>
 #include <takatori/relation/intermediate/distinct.h>
 #include <takatori/relation/intermediate/join.h>
+
+#include <takatori/util/clonable.h>
+#include <takatori/util/reference_vector.h>
 
 #include <yugawara/binding/extract.h>
 
@@ -2175,6 +2182,79 @@ TEST_F(analyze_query_expression_join_test, join_columns_invalid_hidden) {
                     },
             },
     });
+}
+
+TEST_F(analyze_query_expression_join_test, join_columns_many) {
+    // the depth of condition must not be proportional to the number of columns
+    constexpr std::size_t count = 100;
+    for (auto const* name : { "a", "b" }) {
+        ::takatori::util::reference_vector<::yugawara::storage::column> columns {};
+        columns.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            columns.push_back(::yugawara::storage::column { "c" + std::to_string(i), ttype::int8 {} });
+        }
+        auto table = storages_->add_table(::yugawara::storage::table { name, std::move(columns) });
+        storages_->add_index(::yugawara::storage::index {
+                table,
+                name,
+                {
+                        table->columns()[0],
+                },
+                {},
+                {
+                        ::yugawara::storage::index_feature::find,
+                        ::yugawara::storage::index_feature::scan,
+                        ::yugawara::storage::index_feature::primary,
+                        ::yugawara::storage::index_feature::unique,
+                },
+        });
+    }
+    std::vector<std::unique_ptr<ast::name::simple>> names {};
+    names.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        names.emplace_back(::takatori::util::clone_unique(id("c" + std::to_string(i))));
+    }
+    trelation::graph_type graph {};
+    auto r = analyze_query_expression(
+            context(),
+            graph,
+            ast::query::query {
+                    {
+                            ast::query::select_column { vref(id("c0")) },
+                    },
+                    {
+                            ast::table::join {
+                                    ast::table::table_reference { id("a") },
+                                    ast::table::join_type::inner,
+                                    ast::table::table_reference { id("b") },
+                                    ast::table::join_columns { std::move(names) },
+                            }
+                    },
+            },
+            {},
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+
+    auto&& project = downcast<trelation::project>(r.output().owner());
+    auto&& join = *find_prev<trelation::intermediate::join>(project);
+    auto&& left = downcast<trelation::scan>(join.left().opposite()->owner());
+    auto&& right = downcast<trelation::scan>(join.right().opposite()->owner());
+    ASSERT_EQ(left.columns().size(), count);
+    ASSERT_EQ(right.columns().size(), count);
+
+    ASSERT_TRUE(join.condition());
+    auto terms = connected_terms(*join.condition(), tscalar::binary_operator::conditional_and);
+    ASSERT_EQ(terms.size(), count);
+    for (std::size_t i = 0; i < count; ++i) {
+        EXPECT_EQ(*terms[i], (tscalar::compare {
+                tscalar::comparison_operator::equal,
+                vref(left.columns()[i].destination()),
+                vref(right.columns()[i].destination()),
+        }));
+    }
+    // NOTE: just a loose limit, which is much less than the number of terms
+    EXPECT_LE(depth_of(*join.condition(), tscalar::binary_operator::conditional_and), 20);
 }
 
 } // namespace mizugaki::analyzer::details

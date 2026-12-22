@@ -33,6 +33,7 @@
 #include <takatori/util/fail.h>
 #include <takatori/util/string_builder.h>
 
+#include <yugawara/analyzer/balanced_binary.h>
 #include <yugawara/binding/factory.h>
 
 #include <yugawara/extension/relation/subquery.h>
@@ -1454,7 +1455,8 @@ public:
             std::vector<relation_info>& right_relations,
             relation_info& common_relation,
             std::vector<trelation::project::column>& computed_columns) {
-        std::unique_ptr<tscalar::expression> result {};
+        std::vector<std::unique_ptr<tscalar::expression>> terms {};
+        terms.reserve(elem.columns().size());
 
         ::tsl::hopscotch_set<std::string> saw_column_names {};
         for (auto&& name : elem.columns()) {
@@ -1513,7 +1515,7 @@ public:
             auto left_variable = left->variable();
             auto right_variable = right->variable();
 
-            auto term = context_.create<tscalar::compare>(
+            terms.emplace_back(context_.create<tscalar::compare>(
                     name->region(),
                     tscalar::comparison_operator::equal,
                     context_.create<tscalar::variable_reference>(
@@ -1521,16 +1523,7 @@ public:
                             left_variable),
                     context_.create<tscalar::variable_reference>(
                             name->region(),
-                            right_variable));
-            if (!result) {
-                result = std::move(term);
-            } else {
-                result = context_.create<tscalar::binary>(
-                        elem.columns()[0]->region() | name->region(),
-                        tscalar::binary_operator::conditional_and,
-                        std::move(result),
-                        std::move(term));
-            }
+                            right_variable)));
 
             // the common column: COALESCE(L.c, R.c), with the unified type of L.c and R.c
             auto left_type = context_.type_of(left_variable, name->region());
@@ -1591,13 +1584,17 @@ public:
             right->exported() = false;
         }
 
-        if (!result) {
+        if (terms.empty()) {
             context_.report(
                     sql_analyzer_code::malformed_syntax,
                     "join columns must not be empty",
                     elem.region());
             return {};
         }
+        auto result = ::yugawara::analyzer::make_balanced_binary(
+                tscalar::binary_operator::conditional_and,
+                std::move(terms),
+                context_.convert(elem.region()));
         if (!context_.resolve(*result)) {
             return {};
         }
