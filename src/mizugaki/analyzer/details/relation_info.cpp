@@ -159,7 +159,7 @@ std::optional<relation_info::position_type> relation_info::find_internal(std::st
     }
     // NOTE: walk the columns with the same name, and decide the ambiguity only from the filtered columns
     std::optional<position_type> result {};
-    for (std::optional<position_type> pos = it.value(); pos; pos = columns_[*pos].next()) {
+    for (std::optional<position_type> pos = it.value().first; pos; pos = columns_[*pos].next()) {
         if (!satisfies(columns_[*pos], filter)) {
             continue;
         }
@@ -181,15 +181,14 @@ std::optional<relation_info::position_type> relation_info::find_internal(yugawar
 column_info& relation_info::build_internal(position_type position) {
     auto&& target = columns_[position];
     if (auto&& id = target.identifier()) {
-        if (auto [it, success] = name_map_.emplace(id.value(), position); !success) {
+        if (auto [it, success] = name_map_.emplace(id.value(), name_entry { position, position }); !success) {
             // NOTE: append to the tail of the columns with the same name;
             // this never cycles, because add() and rebuild() always clear next() before linking
-            auto pos = it.value();
-            while (auto&& next = columns_[pos].next()) {
-                BOOST_ASSERT(*next < position); // NOLINT
-                pos = *next;
-            }
-            columns_[pos].next() = position;
+            auto&& last = it.value().last;
+            BOOST_ASSERT(last < position); // NOLINT
+            BOOST_ASSERT(!columns_[last].next()); // NOLINT
+            columns_[last].next() = position;
+            last = position;
         }
     }
     if (auto decl = target.declaration()) {

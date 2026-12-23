@@ -82,10 +82,16 @@ public:
     void rebuild();
 
 private:
+    /// @brief the first and last columns with the same name, which are linked by column_info::next().
+    struct name_entry {
+        position_type first;
+        position_type last;
+    };
+
     ::takatori::util::optional_ptr<::yugawara::storage::relation const> declaration_ {};
     std::string identifier_ {};
     std::vector<column_info> columns_ {};
-    ::tsl::hopscotch_map<std::string, position_type, std::hash<std::string_view>, std::equal_to<>> name_map_ {};
+    ::tsl::hopscotch_map<std::string, name_entry, std::hash<std::string_view>, std::equal_to<>> name_map_ {};
     ::tsl::hopscotch_map<::yugawara::storage::column const*, position_type> declaration_map_ {};
 
     column_info& build_internal(position_type position);
