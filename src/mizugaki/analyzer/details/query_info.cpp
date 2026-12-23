@@ -3,7 +3,7 @@
 namespace mizugaki::analyzer::details {
 
 query_info::query_info(
-        ::takatori::relation::graph_type query_graph,
+        std::shared_ptr<::takatori::relation::graph_type const> query_graph,
         std::vector<::takatori::descriptor::variable> output_columns,
         std::vector<std::optional<std::string>> output_column_names) noexcept:
     query_graph_ { std::move(query_graph) },
@@ -11,11 +11,7 @@ query_info::query_info(
     output_column_names_ { std::move(output_column_names) }
 {}
 
-takatori::relation::graph_type& query_info::query_graph() noexcept {
-    return query_graph_;
-}
-
-takatori::relation::graph_type const& query_info::query_graph() const noexcept {
+std::shared_ptr<takatori::relation::graph_type const> const& query_info::query_graph() const noexcept {
     return query_graph_;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,23 +18,21 @@ class query_info {
 public:
     /**
      * @brief creates a new instance.
-     * @param query_graph the query graph: it may not be completed and has just one output port without opposite
+     * @param query_graph the query graph, which may be shared and must not be null:
+     *      it may not be completed and has just one output port without opposite
      * @param output_columns the output columns
      * @param output_column_names each column name of output_columns
      */
     query_info(
-            ::takatori::relation::graph_type query_graph,
+            std::shared_ptr<::takatori::relation::graph_type const> query_graph,
             std::vector<::takatori::descriptor::variable> output_columns,
             std::vector<std::optional<std::string>> output_column_names) noexcept;
 
     /**
      * @brief returns the query graph.
-     * @return the query graph
+     * @return the query graph, which may be shared
      */
-    [[nodiscard]] ::takatori::relation::graph_type& query_graph() noexcept;
-
-    /// @copydoc query_graph()
-    [[nodiscard]] ::takatori::relation::graph_type const& query_graph() const noexcept;
+    [[nodiscard]] std::shared_ptr<::takatori::relation::graph_type const> const& query_graph() const noexcept;
 
     /**
      * @brief returns the output columns.
@@ -54,7 +53,7 @@ public:
     [[nodiscard]] std::vector<std::optional<std::string>> const& output_column_names() const noexcept;
 
 private:
-    ::takatori::relation::graph_type query_graph_;
+    std::shared_ptr<::takatori::relation::graph_type const> query_graph_;
     std::vector<::takatori::descriptor::variable> output_columns_;
     std::vector<std::optional<std::string>> output_column_names_;
 };

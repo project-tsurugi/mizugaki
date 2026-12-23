@@ -536,7 +536,7 @@ TEST_F(analyze_name_primary_test, relation_decl_subquery) {
             {},
     });
     auto info = std::make_shared<query_info>(
-            std::move(graph),
+            std::make_shared<trelation::graph_type const>(std::move(graph)),
             std::vector { c0, },
             std::vector<std::optional<std::string>> { "c0" });
 

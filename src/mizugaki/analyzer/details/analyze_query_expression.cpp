@@ -846,7 +846,7 @@ public:
         }
 
         auto subquery = std::make_shared<query_info>(
-                std::move(subgraph),
+                std::make_shared<trelation::graph_type const>(std::move(subgraph)),
                 std::move(columns),
                 std::move(column_names));
 
@@ -947,9 +947,6 @@ public:
     [[nodiscard]] result_type process_query_reference(
             std::shared_ptr<query_info const> const& query,
             ast::name::name const& relation) {
-        trelation::graph_type subgraph {};
-        trelation::merge_into(query->query_graph(), subgraph);
-
         std::vector<::yugawara::extension::relation::subquery::mapping_type> mappings {};
         mappings.reserve(query->output_columns().size());
 
@@ -974,11 +971,8 @@ public:
             });
         }
         auto&& op = graph_.emplace<::yugawara::extension::relation::subquery>(
-                std::move(subgraph),
-                std::move(mappings),
-                // NOTE: mark it cloned because we always take a copy of subgraph,
-                // it may include the same variable declarations
-                true);
+                query->query_graph(),
+                std::move(mappings));
         op.region() = context_.convert(relation.region());
         if (!context_.resolve(op)) {
             return {};
