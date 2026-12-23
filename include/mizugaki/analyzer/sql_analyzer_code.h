@@ -17,6 +17,9 @@ enum class sql_analyzer_code {
     unsupported_feature,
     /// @brief the target has wrong syntax.
     malformed_syntax,
+    /// @brief the query is too large.
+    /// @see sql_analyzer_options::max_total_column_count()
+    exceed_query_size_limit,
 
     // about literals
     /// @brief `DEFAULT` is specified not in suitable context.
@@ -143,6 +146,7 @@ inline constexpr std::string_view to_string_view(sql_analyzer_code value) noexce
         case kind::unknown: return "unknown"sv;
         case kind::unsupported_feature: return "unsupported_feature"sv;
         case kind::malformed_syntax: return "malformed_syntax"sv;
+        case kind::exceed_query_size_limit: return "exceed_query_size_limit"sv;
 
         case kind::missing_context_of_default_value: return "missing_context_of_default_value"sv;
         case kind::missing_context_of_null: return "missing_context_of_null"sv;

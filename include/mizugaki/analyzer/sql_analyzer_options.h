@@ -79,6 +79,12 @@ public:
     static constexpr size_type default_max_binary_float8_precision = 53;
 
     /**
+     * @brief the default value of maximum total number of columns of the query expressions in a statement.
+     * @see max_total_column_count()
+     */
+    static constexpr size_type default_max_total_column_count = 2'000'000;
+
+    /**
      * @brief the default value of whether to prefer to use write statement for simple insert operations.
      * @see prefer_write_statement()
      */
@@ -406,6 +412,26 @@ public:
     }
 
     /**
+     * @brief returns the maximum total number of columns of the query expressions in a statement.
+     * @details This is the total number of the output columns of every query expression in the statement,
+     *      and each reference of tables, common table expressions, and table-valued functions also counts
+     *      as a query expression.
+     *      Note that a table reference has all columns of the table even if most of them are not used,
+     *      and asterisks may also count the columns which are not visible.
+     *      If a statement exceeds this limit, the analyzer reports sql_analyzer_code::exceed_query_size_limit.
+     *      The limit is enabled by default. It is inclusive, and `0` does not mean unlimited.
+     * @return the maximum total number of columns, or empty if it is not limited
+     */
+    [[nodiscard]] std::optional<size_type>& max_total_column_count() noexcept {
+        return max_total_column_count_;
+    }
+
+    /// @copydoc max_total_column_count()
+    [[nodiscard]] std::optional<size_type> const& max_total_column_count() const noexcept {
+        return max_total_column_count_;
+    }
+
+    /**
      * @brief returns whether context independent `NULL` values are allowed.
      * @return true if they are allowed
      * @return false otherwise
@@ -613,6 +639,7 @@ private:
     size_type max_binary_integer8_precision_ { default_max_binary_integer8_precision };
     size_type max_binary_float4_precision_ { default_max_binary_float4_precision };
     size_type max_binary_float8_precision_ { default_max_binary_float8_precision };
+    std::optional<size_type> max_total_column_count_ { default_max_total_column_count };
     bool prefer_write_statement_ { default_prefer_write_statement };
     bool prefer_small_integer_literals_ { default_prefer_small_integer_literals };
     bool prefer_small_character_literals_ { default_prefer_small_character_literals };

@@ -544,6 +544,9 @@ public:
                 [](std::size_t c, auto&& r) {
                     return std::max(c, r.elements().size());
                 });
+        if (!context_.acquire_columns(ncols, expr.region())) {
+            return {};
+        }
         auto columns = create_vector<trelation::values::column>(ncols);
         for (std::size_t i = 0; i < ncols; ++i) {
             auto variable = factory_.stream_variable(
@@ -642,6 +645,9 @@ public:
             quantifier = trelation::set_quantifier::all;
         }
 
+        if (!context_.acquire_columns(left_columns.size(), expr.operator_kind().region())) {
+            return {};
+        }
         relation_info output_info {};
         output_info.reserve(left_info.columns().size());
 
@@ -710,6 +716,9 @@ public:
             quantifier = trelation::set_quantifier::all;
         }
 
+        if (!context_.acquire_columns(left_columns.size(), expr.operator_kind().region())) {
+            return {};
+        }
         relation_info output_info {};
         output_info.reserve(left_info.columns().size());
 
@@ -914,6 +923,10 @@ public:
     [[nodiscard]] result_type process_table_reference(
             ::yugawara::storage::table const& table,
             ast::name::name const& relation) {
+        // NOTE: this has all columns of the table, even if most of them are not used
+        if (!context_.acquire_columns(table.columns().size(), relation.region())) {
+            return {};
+        }
         auto info = build_relation_info(context_, table);
         auto index = info.primary_index();
         if (!index) {
@@ -947,6 +960,9 @@ public:
     [[nodiscard]] result_type process_query_reference(
             std::shared_ptr<query_info const> const& query,
             ast::name::name const& relation) {
+        if (!context_.acquire_columns(query->output_columns().size(), relation.region())) {
+            return {};
+        }
         std::vector<::yugawara::extension::relation::subquery::mapping_type> mappings {};
         mappings.reserve(query->output_columns().size());
 
@@ -1129,6 +1145,9 @@ public:
                     expr.region());
             return {};
         }
+        if (!context_.acquire_columns(table_type.columns().size(), expr.region())) {
+            return {};
+        }
         std::vector<trelation::apply::column_type> columns {};
         columns.reserve(table_type.columns().size());
         for (auto&& column_decl : table_type.columns()) {
@@ -1245,6 +1264,9 @@ public:
             query_scope& scope,
             trelation::project& target,
             relation_info& info) {
+        if (!context_.acquire_columns(1, elem.region())) {
+            return {};
+        }
         auto result = analyze_scalar_expression(context_, *elem.value(), scope);
         if (!result) {
             return {};
@@ -1287,6 +1309,12 @@ public:
             if (!found) {
                 return {}; // error already reported
             }
+            // NOTE: must be before copying the columns, because nested asterisks may grow them exponentially.
+            // This does not count the exact number of the columns to copy, but all columns in the relation:
+            // an upper bound is enough to stop too large queries, and only a few columns are skipped below.
+            if (!context_.acquire_columns(found->columns().size(), elem.region())) {
+                return {};
+            }
             for (auto&& column : found->columns()) {
                 if (!column.accessible()) {
                     continue;
@@ -1301,6 +1329,10 @@ public:
         }
         bool found = false;
         for (auto&& relation : scope.references()) {
+            // NOTE: this is also an upper bound, including the columns which are not exported
+            if (!context_.acquire_columns(relation.columns().size(), elem.region())) {
+                return {};
+            }
             for (auto&& column : relation.columns()) {
                 if (!column.exported()) {
                     continue;

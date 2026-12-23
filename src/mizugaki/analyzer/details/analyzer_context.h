@@ -141,6 +141,17 @@ public:
 
     [[nodiscard]] ::takatori::descriptor::variable local_variable(ast::scalar::expression const& expression) const;
 
+    /**
+     * @brief acquires the room for the output columns of a query expression.
+     * @details Please call this before creating the columns.
+     * @param count the number of columns
+     * @param region the region to report
+     * @return true if the columns are available
+     * @return false if there are too many columns in the statement, and then this reports an error
+     * @see sql_analyzer_options::max_total_column_count()
+     */
+    [[nodiscard]] bool acquire_columns(std::size_t count, ast::node_region region);
+
 private:
     std::atomic<bool> initialized_ { false };
 
@@ -151,6 +162,7 @@ private:
     ::takatori::util::optional_ptr<::yugawara::variable::provider const> host_parameters_ {};
 
     std::vector<diagnostic_type> diagnostics_ {};
+    std::size_t total_column_count_ {};
     ::yugawara::util::object_repository<::takatori::type::data> types_ {};
     ::yugawara::util::object_repository<::takatori::value::data> values_ {};
     ::yugawara::analyzer::expression_analyzer expression_analyzer_ {};

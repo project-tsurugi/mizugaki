@@ -1,6 +1,7 @@
 #include <mizugaki/analyzer/details/analyzer_context.h>
 
 #include <takatori/util/exception.h>
+#include <takatori/util/string_builder.h>
 
 #include <yugawara/binding/factory.h>
 
@@ -33,6 +34,7 @@ finalizer analyzer_context::initialize(
     comments_ = comments;
     placeholders_ = placeholders;
     host_parameters_ = host_parameters;
+    total_column_count_ = 0;
 
     diagnostics_.clear();
     types_.clear();
@@ -44,6 +46,22 @@ finalizer analyzer_context::initialize(
     dropped_expressions_.clear();
 
     return f;
+}
+
+bool analyzer_context::acquire_columns(std::size_t count, ast::node_region region) {
+    auto&& limit = options_->max_total_column_count();
+    total_column_count_ += count;
+    if (!limit || total_column_count_ <= *limit) {
+        return true;
+    }
+    using ::takatori::util::string_builder;
+    report(sql_analyzer_code::exceed_query_size_limit,
+            string_builder {}
+                    << "the query is too large: "
+                    << "the total number of columns of all query expressions must be less than or equal to " << *limit
+                    << string_builder::to_string,
+            region);
+    return false;
 }
 
 void analyzer_context::finalize() {
