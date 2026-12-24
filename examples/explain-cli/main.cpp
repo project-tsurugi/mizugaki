@@ -165,6 +165,7 @@ DEFINE_string(remote_kinds, "universe", "kinds of elements which can be executed
 DEFINE_bool(allow_context_independent_null, false, "allows NULL literals without type context, as same as sql_analyzer_options::allow_context_independent_null()"); // NOLINT
 DEFINE_int64(max_total_column_count, ::mizugaki::analyzer::sql_analyzer_options::default_max_total_column_count, "maximum total number of columns of all query expressions (negative: unlimited)"); // NOLINT
 DEFINE_int64(max_intermediate_operator_count, ::yugawara::query_size_limits::default_max_intermediate_operator_count, "maximum number of operators in the plan before the optimization (negative: unlimited)"); // NOLINT
+DEFINE_int64(max_element_count, ::yugawara::query_size_limits::default_max_element_count, "maximum number of operators, columns, and expressions in the plan (negative: unlimited)"); // NOLINT
 DEFINE_uint64(stack_guard_size_kb, ::takatori::util::stack_guard_default_size / 1024UL, "runs the whole process (parse, analyze, compile, print, and release) in a stack guard region of this size in KiB (0: without the stack guard)"); // NOLINT
 DEFINE_uint64(stack_guard_margin_kb, ::takatori::util::stack_guard_default_margin / 1024UL, "margin in KiB at the end of the stack guard region (at least 64)"); // NOLINT
 
@@ -197,6 +198,7 @@ static int do_main() {
     auto [variables, placeholder_locations] = parse_variables(FLAGS_placeholders);
     auto compiler_opts = compiler_options(FLAGS_features, FLAGS_index_features);
     compiler_opts.query_size_limits().max_intermediate_operator_count() = to_limit(FLAGS_max_intermediate_operator_count);
+    compiler_opts.query_size_limits().max_element_count() = to_limit(FLAGS_max_element_count);
     bool const locations = FLAGS_locations || !FLAGS_remote_tables.empty() || FLAGS_allow_empty_locations;
     if (locations) {
         auto&& location_opts = compiler_opts.location_options();
