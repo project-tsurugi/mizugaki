@@ -88,6 +88,14 @@ Available options:
   * limit the total number of columns of all exchanges in the execution plan, and report `exceed_query_size_limit` if exceeded
   * this corresponds to `yugawara::query_size_limits::max_total_exchange_column_count()`
   * default: `1000000` (`yugawara::query_size_limits::default_max_total_exchange_column_count`), or a negative value for unlimited
+* `-max_step_count=<count>`
+  * limit the number of steps in the execution plan, and report `exceed_query_size_limit` if exceeded
+  * this corresponds to `yugawara::query_size_limits::max_step_count()`
+  * default: `2000` (`yugawara::query_size_limits::default_max_step_count`), or a negative value for unlimited
+* `-max_process_operator_count=<count>`
+  * limit the number of operators in each process, and report `exceed_query_size_limit` if exceeded
+  * this corresponds to `yugawara::query_size_limits::max_process_operator_count()`
+  * default: `2000` (`yugawara::query_size_limits::default_max_process_operator_count`), or a negative value for unlimited
 * `-stack_guard_size_kb=<size>`
   * run the whole process in a stack guard region of this size in KiB (see `takatori::util::run_with_stack_guard()`), and report an error instead of crashing if the statements are too deep
   * it must be greater than `-stack_guard_margin_kb`, and at most `2097152` (2 GiB)
