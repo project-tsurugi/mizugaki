@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -161,8 +162,16 @@ DEFINE_string(remote_tables, "", "remote tables (table:location_id[:location_nam
 DEFINE_bool(allow_empty_locations, false, "allows steps which cannot be executed in any locations, implies -locations"); // NOLINT
 DEFINE_string(remote_kinds, "universe", "kinds of elements which can be executed in remote locations (universe or phase1, transient)"); // NOLINT
 DEFINE_bool(allow_context_independent_null, false, "allows NULL literals without type context, as same as sql_analyzer_options::allow_context_independent_null()"); // NOLINT
+DEFINE_int64(max_total_column_count, ::mizugaki::analyzer::sql_analyzer_options::default_max_total_column_count, "maximum total number of columns of all query expressions (negative: unlimited)"); // NOLINT
 DEFINE_uint64(stack_guard_size_kb, ::takatori::util::stack_guard_default_size / 1024UL, "runs the whole process (parse, analyze, compile, print, and release) in a stack guard region of this size in KiB (0: without the stack guard)"); // NOLINT
 DEFINE_uint64(stack_guard_margin_kb, ::takatori::util::stack_guard_default_margin / 1024UL, "margin in KiB at the end of the stack guard region (at least 64)"); // NOLINT
+
+static std::optional<std::size_t> to_limit(std::int64_t value) {
+    if (value < 0) {
+        return {};
+    }
+    return static_cast<std::size_t>(value);
+}
 
 static int do_main() {
     std::string path;
@@ -217,6 +226,7 @@ static int do_main() {
 
         auto analyzer_opts = analyzer_options(schema);
         analyzer_opts.allow_context_independent_null() = FLAGS_allow_context_independent_null;
+        analyzer_opts.max_total_column_count() = to_limit(FLAGS_max_total_column_count);
         auto analyzer_result = analyze(*statement, *compilation_unit, analyzer_opts, *variables);
 
         ::yugawara::compiler_result compiler_result {};

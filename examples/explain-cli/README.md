@@ -72,6 +72,10 @@ Available options:
 * `-allow_context_independent_null`
   * allow `NULL` literals which do not have any type context (e.g. `SELECT NULL`), instead of reporting `missing_context_of_null`
   * this corresponds to `mizugaki::analyzer::sql_analyzer_options::allow_context_independent_null()`, and its default value is `false`
+* `-max_total_column_count=<count>`
+  * limit the total number of columns of all query expressions in the statement, and report `exceed_query_size_limit` if exceeded
+  * this corresponds to `mizugaki::analyzer::sql_analyzer_options::max_total_column_count()`
+  * default: `2000000` (`mizugaki::analyzer::sql_analyzer_options::default_max_total_column_count`), or a negative value for unlimited
 * `-stack_guard_size_kb=<size>`
   * run the whole process in a stack guard region of this size in KiB (see `takatori::util::run_with_stack_guard()`), and report an error instead of crashing if the statements are too deep
   * it must be greater than `-stack_guard_margin_kb`, and at most `2097152` (2 GiB)
