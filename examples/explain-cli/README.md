@@ -96,6 +96,12 @@ Available options:
   * limit the number of operators in each process, and report `exceed_query_size_limit` if exceeded
   * this corresponds to `yugawara::query_size_limits::max_process_operator_count()`
   * default: `2000` (`yugawara::query_size_limits::default_max_process_operator_count`), or a negative value for unlimited
+* `-max_expression_growth=<count>`
+  * limit the number of scalar expressions which each operation of the compiler can add
+  * if exceeded in mandatory operations, the compiler reports `exceed_query_size_limit`
+  * if exceeded in optimizations (e.g. pushing down conditions), the compiler just limits them, and then the plan may be less optimized
+  * this corresponds to `yugawara::query_size_limits::max_expression_growth()`
+  * default: `1000000` (`yugawara::query_size_limits::default_max_expression_growth`), or a negative value for unlimited
 * `-stack_guard_size_kb=<size>`
   * run the whole process in a stack guard region of this size in KiB (see `takatori::util::run_with_stack_guard()`), and report an error instead of crashing if the statements are too deep
   * it must be greater than `-stack_guard_margin_kb`, and at most `2097152` (2 GiB)
