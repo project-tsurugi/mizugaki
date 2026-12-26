@@ -68,7 +68,7 @@ using declared_relation = std::variant<
 [[nodiscard]] declared_relation analyze_relation_name(
         analyzer_context& context,
         ast::name::name const& name,
-        name_scope const& scope = {});
+        name_scope const& scope);
 
 [[nodiscard]] std::vector<std::shared_ptr<::yugawara::function::declaration const>> analyze_function_name(
         analyzer_context& context,

@@ -128,7 +128,8 @@ protected:
 TEST_F(analyze_name_qualified_test, column_variable_in_relation_info) {
     auto v = vdesc();
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v, "c0", });
 
@@ -144,7 +145,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_multiple) {
     auto v1 = vdesc("v1");
     auto v2 = vdesc("v2");
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v0, "c0", });
     relation.add(column_info { {}, v1, "c1", });
@@ -162,7 +164,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_missing) {
     auto v1 = vdesc("v1");
     auto v2 = vdesc("v2");
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v0, "c0", });
     relation.add(column_info { {}, v1, "c1", });
@@ -180,7 +183,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_ambiguous) 
     auto v1 = vdesc("v1");
     auto v2 = vdesc("v2");
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v0, "c0", });
     relation.add(column_info { {}, v1, "c1", });
@@ -198,7 +202,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_inaccessibl
     auto v1 = vdesc("v1");
     auto v2 = vdesc("v2");
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v0, "c0", });
     relation.add(column_info { {}, v1, "c1", false, false, });
@@ -216,7 +221,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_not_exporte
     auto v1 = vdesc("v1");
     auto v2 = vdesc("v2");
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v0, "c0", });
     relation.add(column_info { {}, v1, "c1", false, });
@@ -235,7 +241,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_ambiguous_i
     auto v1 = vdesc("v1");
     auto v2 = vdesc("v2");
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "t0", });
     relation.add(column_info { {}, v0, "c0", false, false, });
     relation.add(column_info { {}, v1, "c1", });
@@ -251,7 +258,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_ambiguous_i
 TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_missing_qualifier) {
     auto v = vdesc();
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ {}, "r0", });
     relation.add(column_info { {}, v, "c0", });
 
@@ -265,7 +273,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_missing_qua
 TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_ambiguous_qualifier) {
     auto v = vdesc();
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& r0 = scope.add({ {}, "r0", });
     r0.add(column_info { {}, v, "c0", });
     auto&& r1 = scope.add({ {}, "r0", });
@@ -281,23 +290,43 @@ TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_ambiguous_q
 TEST_F(analyze_name_qualified_test, column_variable_in_relation_info_parent) {
     auto v = vdesc();
 
-    name_scope parent { { name_scope_feature::expose } };
+    query_scope main {};
+    name_scope parent { main };
     auto&& relation = parent.add({ {}, "t0", });
     relation.add(column_info { {}, v, "c0", });
 
-    name_scope scope { parent, { name_scope_feature::correlation } };
+    query_scope subquery { main, query_scope_kind::correlated };
+    name_scope scope { subquery, parent };
 
     auto r = analyze_variable_name(
             context(),
             id("t0", "c0"),
             scope);
 
-    ASSERT_EQ(parent.list_parameters().size(), 0);
-    ASSERT_EQ(scope.list_parameters().size(), 1);
-    EXPECT_EQ(std::get<0>(scope.list_parameters()[0]), v);
-    auto&& p = std::get<1>(scope.list_parameters()[0]);
+    ASSERT_EQ(main.list_parameters().size(), 0);
+    ASSERT_EQ(subquery.list_parameters().size(), 1);
+    EXPECT_EQ(std::get<0>(subquery.list_parameters()[0]), v);
+    auto&& p = std::get<1>(subquery.list_parameters()[0]);
 
     validate(r, p);
+}
+
+TEST_F(analyze_name_qualified_test, column_variable_in_nested_scopes_in_query) {
+    auto v = vdesc();
+
+    query_scope query {};
+    name_scope parent { query };
+    auto&& relation = parent.add({ {}, "t0", });
+    relation.add(column_info { {}, v, "c0", });
+
+    name_scope scope { query, parent };
+
+    auto r = analyze_variable_name(
+            context(),
+            id("t0", "c0"),
+            scope);
+    validate(r, v);
+    EXPECT_EQ(query.list_parameters().size(), 0);
 }
 
 TEST_F(analyze_name_qualified_test, column_variable_in_nested_subqueries) {
@@ -312,22 +341,24 @@ TEST_F(analyze_name_qualified_test, column_variable_in_nested_subqueries) {
      */
     auto v = vdesc();
 
-    name_scope main { { name_scope_feature::expose } };
-    auto&& relation = main.add({ {}, "t0", });
+    query_scope main {};
+    name_scope main_names { main };
+    auto&& relation = main_names.add({ {}, "t0", });
     relation.add(column_info { {}, v, "c", });
 
-    name_scope scalar_subquery { main, { name_scope_feature::correlation } };
+    query_scope scalar_subquery { main, query_scope_kind::correlated };
+    name_scope scalar_subquery_names { scalar_subquery, main_names };
 
-    name_scope relation_subquery { scalar_subquery, {} };
+    // NOTE: relation subqueries belong to the enclosing query
+    name_scope relation_subquery_names { scalar_subquery, scalar_subquery_names };
 
     auto r = analyze_variable_name(
             context(),
             id("t0", "c"),
-            relation_subquery);
+            relation_subquery_names);
 
     ASSERT_EQ(main.list_parameters().size(), 0);
     ASSERT_EQ(scalar_subquery.list_parameters().size(), 1);
-    ASSERT_EQ(relation_subquery.list_parameters().size(), 0);
     EXPECT_EQ(std::get<0>(scalar_subquery.list_parameters()[0]), v);
     auto&& p = std::get<1>(scalar_subquery.list_parameters()[0]);
 
@@ -339,7 +370,8 @@ TEST_F(analyze_name_qualified_test, schema_variable_in_schema_decl) {
     auto s0 = schemas_->add({ "s0", {}, {}, sv0, });
     auto x0 = sv0->add({ "x0", ttype::int8 {} });
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_variable_name(
             context(),
             id("s0", "x0"),
@@ -354,7 +386,8 @@ TEST_F(analyze_name_qualified_test, schema_variable_in_schema_decl_multiple_vari
     auto x1 = sv0->add({ "x1", ttype::int8 {} });
     auto x2 = sv0->add({ "x2", ttype::int8 {} });
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_variable_name(
             context(),
             id("s0", "x1"),
@@ -369,7 +402,8 @@ TEST_F(analyze_name_qualified_test, schema_variable_in_schema_decl_missing) {
     auto x1 = sv0->add({ "x1", ttype::int8 {} });
     auto x2 = sv0->add({ "x2", ttype::int8 {} });
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_variable_name(
             context(),
             id("s0", "MISSING"),
@@ -382,7 +416,8 @@ TEST_F(analyze_name_qualified_test, relation_info_in_schema_decl) {
     auto s0 = schemas_->add({ "s0", {}, ss0, });
     auto t0 = ss0->add_table({ "t0", {} });
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     scope.add({ *t0 });
 
     auto r = analyze_relation_info_name(
@@ -399,7 +434,8 @@ TEST_F(analyze_name_qualified_test, relation_info_in_schema_decl_multiple) {
     auto t1 = ss0->add_table({ "t1", {} });
     auto t2 = ss0->add_table({ "t2", {} });
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     scope.add({ *t0 });
     scope.add({ *t1 });
     scope.add({ *t2 });
@@ -418,10 +454,12 @@ TEST_F(analyze_name_qualified_test, relation_info_in_schema_decl_not_in_scope) {
     auto t1 = ss0->add_table({ "t1", {} });
     auto t2 = ss0->add_table({ "t2", {} });
 
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_relation_info_name(
             context(),
             id("s0", "t1"),
-            {});
+            scope);
     invalid(r, sql_analyzer_code::table_not_found);
 }
 
@@ -433,7 +471,8 @@ TEST_F(analyze_name_qualified_test, relation_info_in_schema_decl_not_in_schema) 
 
     auto s0 = schemas_->add({ "s0", {}, });
 
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     scope.add({ *t0 });
     scope.add({ *t1 });
     scope.add({ *t2 });
@@ -450,9 +489,12 @@ TEST_F(analyze_name_qualified_test, relation_decl_in_schema_decl) {
     auto s0 = schemas_->add({ "s0", {}, ss0, });
     auto t0 = ss0->add_table({ "t0", {} });
 
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_relation_name(
             context(),
-            id("s0", "T0"));
+            id("s0", "T0"),
+            scope);
     validate(r, t0);
 }
 
@@ -463,9 +505,12 @@ TEST_F(analyze_name_qualified_test, relation_decl_in_schema_decl_multiple) {
     auto t1 = ss0->add_table({ "t1", {} });
     auto t2 = ss0->add_table({ "t2", {} });
 
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_relation_name(
             context(),
-            id("s0", "t1"));
+            id("s0", "t1"),
+            scope);
     validate(r, t1);
 }
 
@@ -476,9 +521,12 @@ TEST_F(analyze_name_qualified_test, relation_decl_in_schema_decl_missing) {
     auto t1 = ss0->add_table({ "t1", {} });
     auto t2 = ss0->add_table({ "t2", {} });
 
+    query_scope query {};
+    name_scope scope { query };
     auto r = analyze_relation_name(
             context(),
-            id("s0", "MISSING"));
+            id("s0", "MISSING"),
+            scope);
     invalid(r, sql_analyzer_code::table_not_found);
 }
 
@@ -867,7 +915,8 @@ TEST_F(analyze_name_qualified_test, column_variable_in_external_catalog) {
     options_.external_catalogs().emplace_back(std::make_shared<::yugawara::schema::catalog>("remote", std::nullopt, rs));
 
     auto v = vdesc();
-    name_scope scope;
+    query_scope query {};
+    name_scope scope { query };
     auto&& relation = scope.add({ *rt0 });
     relation.add(column_info { {}, v, "c0", });
 

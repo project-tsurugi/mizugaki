@@ -29,7 +29,6 @@
 
 #include <takatori/util/downcast.h>
 #include <takatori/util/exception.h>
-#include <takatori/util/finalizer.h>
 #include <takatori/util/string_builder.h>
 
 #include <yugawara/analyzer/balanced_binary.h>
@@ -642,19 +641,13 @@ public:
 
         ::takatori::relation::graph_type subgraph {};
 
-        auto original_features = scope_.features();
-        scope_.features().insert(name_scope_feature::expose);
-        ::takatori::util::finalizer restore_features {
-                [&] {
-                    scope_.features() = original_features;
-                }
-        };
-        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
+        query_scope subquery { scope_.query(), query_scope_kind::correlated };
+        name_scope subquery_names { subquery, scope_ };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
                 *expr.query(),
-                parameter_scope,
+                subquery_names,
                 {}); // NOTE: don't propagate value context into subqueries
         if (!query) {
             return {};
@@ -671,8 +664,8 @@ public:
             return {};
         }
         std::vector<::yugawara::extension::scalar::subquery::parameter_type> parameters {};
-        parameters.reserve(parameter_scope.list_parameters().size());
-        for (auto&& [source, destination] : parameter_scope.list_parameters()) {
+        parameters.reserve(subquery.list_parameters().size());
+        for (auto&& [source, destination] : subquery.list_parameters()) {
             parameters.emplace_back(std::move(source), std::move(destination));
         }
         auto&& column = relation.columns().front();
@@ -754,19 +747,13 @@ public:
         }
         ::takatori::relation::graph_type subgraph {};
 
-        auto original_features = scope_.features();
-        scope_.features().insert(name_scope_feature::expose);
-        ::takatori::util::finalizer restore_features {
-            [&] {
-                scope_.features() = original_features;
-            }
-        };
-        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
+        query_scope subquery { scope_.query(), query_scope_kind::correlated };
+        name_scope subquery_names { subquery, scope_ };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
                 *expr.right(),
-                parameter_scope,
+                subquery_names,
                 {}); // NOTE: don't propagate value context into subqueries
         if (!query) {
             return {};
@@ -783,8 +770,8 @@ public:
             return {};
         }
         std::vector<::yugawara::extension::scalar::quantified_compare::parameter_type> parameters {};
-        parameters.reserve(parameter_scope.list_parameters().size());
-        for (auto&& [source, destination] : parameter_scope.list_parameters()) {
+        parameters.reserve(subquery.list_parameters().size());
+        for (auto&& [source, destination] : subquery.list_parameters()) {
             parameters.emplace_back(std::move(source), std::move(destination));
         }
         auto&& column = relation.columns().front();
@@ -998,19 +985,13 @@ private:
             return {};
         }
         ::takatori::relation::graph_type subgraph {};
-        auto original_features = scope_.features();
-        scope_.features().insert(name_scope_feature::expose);
-        ::takatori::util::finalizer restore_features {
-            [&] {
-                scope_.features() = original_features;
-            }
-        };
-        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
+        query_scope subquery { scope_.query(), query_scope_kind::correlated };
+        name_scope subquery_names { subquery, scope_ };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
                 *expr.right(),
-                parameter_scope,
+                subquery_names,
                 {}); // NOTE: don't propagate value context into subqueries
         if (!query) {
             return {};
@@ -1027,8 +1008,8 @@ private:
             return {};
         }
         std::vector<::yugawara::extension::scalar::quantified_compare::parameter_type> parameters {};
-        parameters.reserve(parameter_scope.list_parameters().size());
-        for (auto&& [source, destination] : parameter_scope.list_parameters()) {
+        parameters.reserve(subquery.list_parameters().size());
+        for (auto&& [source, destination] : subquery.list_parameters()) {
             parameters.emplace_back(std::move(source), std::move(destination));
         }
         auto&& column = relation.columns().front();
@@ -1140,26 +1121,20 @@ public:
             value_context const&) {
         ::takatori::relation::graph_type subgraph {};
 
-        auto original_features = scope_.features();
-        scope_.features().insert(name_scope_feature::expose);
-        ::takatori::util::finalizer restore_features {
-            [&] {
-                scope_.features() = original_features;
-            }
-        };
-        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
+        query_scope subquery { scope_.query(), query_scope_kind::correlated };
+        name_scope subquery_names { subquery, scope_ };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
                 *expr.operand(),
-                parameter_scope,
+                subquery_names,
                 {}); // NOTE: don't propagate value context into subqueries
         if (!query) {
             return {};
         }
         std::vector<::yugawara::extension::scalar::exists::parameter_type> parameters {};
-        parameters.reserve(parameter_scope.list_parameters().size());
-        for (auto&& [source, destination] : parameter_scope.list_parameters()) {
+        parameters.reserve(subquery.list_parameters().size());
+        for (auto&& [source, destination] : subquery.list_parameters()) {
             parameters.emplace_back(std::move(source), std::move(destination));
         }
         auto result = context_.create<::yugawara::extension::scalar::exists>(

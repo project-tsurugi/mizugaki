@@ -128,7 +128,7 @@ public:
         scope_ { scope }
     {}
 
-    [[nodiscard]] std::unique_ptr<tscalar::expression> find_variable( // NOLINT(readability-function-cognitive-complexity)
+    [[nodiscard]] std::unique_ptr<tscalar::expression> find_variable(
             name_scope& scope,
             ast::name::name const& name) {
         auto alternatives = find_symbol(scope, name, {
@@ -140,42 +140,17 @@ public:
             return {};
         }
         if (auto v = optional_ptr { std::get_if<scoped_variable_info>(&alternatives) }) {
-            // variable in current scope is always available
-            if (!v->has_scope() || v->scope().get() == std::addressof(scope)) {
+            // variables found without scopes are always available (e.g. schema variables)
+            if (!v->has_scope()) {
                 return context_.create<tscalar::variable_reference>(
                         name.region(),
                         std::move(v->found()));
             }
-            // or, variables declared in ancestor scope must be exposed
-            if (v->scope()->features().contains(name_scope_feature::expose)) {
-                std::vector<name_scope*> scopes {};
-                for (optional_ptr current = scope;
-                        current && current.get() != v->scope().get();
-                        current = current->parent()) {
-                    auto features = current->features();
-                    if (features.contains(name_scope_feature::independent)) {
-                        scopes.clear();
-                        break;
-                    }
-                    if (features.contains(name_scope_feature::correlation)) {
-                        scopes.push_back(current.get());
-                    }
-                }
-
-                descriptor::variable* current_variable = std::addressof(v->found());
-                for (auto iter = scopes.rbegin(); iter != scopes.rend(); ++iter) {
-                    auto& current_scope = **iter;
-                    auto& parameter = current_scope.add_parameter(*current_variable);
-                    if (!context_.is_resolved(parameter)) {
-                        context_.resolve_as_alias(parameter, v->found());
-                    }
-                    current_variable = std::addressof(parameter);
-                }
-                if (current_variable != std::addressof(v->found())) {
-                    return context_.create<tscalar::variable_reference>(
-                            name.region(),
-                            *current_variable);
-                }
+            // or, variables of the outer queries are available only through query parameters
+            if (auto variable = import_variable(scope.query(), v->scope()->query(), v->found())) {
+                return context_.create<tscalar::variable_reference>(
+                        name.region(),
+                        std::move(*variable));
             }
         }
         context_.report(sql_analyzer_code::variable_not_found,
@@ -397,6 +372,38 @@ private:
         return to_identifier(name, *context_.options(), buffer, kind);
     }
 
+    /**
+     * @brief makes the variable available in the query.
+     * @param query the query to use the variable
+     * @param declaring the query which declares the variable: must be the above query, or one of its outer queries
+     * @param source the variable
+     * @return the variable itself if it is declared in the query to use
+     * @return the query parameter if it is declared in the outer queries
+     * @return empty if the variable is not available in the query
+     */
+    [[nodiscard]] std::optional<descriptor::variable> import_variable(
+            query_scope& query,
+            query_scope const& declaring,
+            descriptor::variable const& source) {
+        std::vector<query_scope*> queries {};
+        for (optional_ptr current { query }; current.get() != std::addressof(declaring); current = current->outer()) {
+            if (current->kind() != query_scope_kind::correlated) {
+                return std::nullopt;
+            }
+            queries.emplace_back(current.get());
+        }
+        // add parameters from the outermost query, because each parameter refers the one of its outer query
+        descriptor::variable result { source };
+        for (auto iter = queries.rbegin(); iter != queries.rend(); ++iter) {
+            auto&& parameter = (*iter)->add_parameter(result);
+            if (!context_.is_resolved(parameter)) {
+                context_.resolve_as_alias(parameter, source);
+            }
+            result = parameter;
+        }
+        return result;
+    }
+
     [[nodiscard]] symbol_info find_symbol(
             name_scope const& scope,
             ast::name::name const& name,
@@ -489,7 +496,7 @@ private:
             }
         }
 
-        // 5-2. find query declared from current scope
+        // 5-2. find query declared from current scope, or its ancestors
         if (targets.contains(symbol_kind::query_decl)) {
             auto r = find_query_in_query(scope, name);
             if (auto v = r.found()) {
@@ -889,19 +896,19 @@ private:
     }
 
     [[nodiscard]] find_symbol_result<scoped_relation_info> find_relation_info_in_query(
-            name_scope const& query,
+            name_scope const& scope,
             ast::name::simple const& name) {
         ast::common::chars buffer;
         auto id = to_identifier(name.last_name(), buffer, name_kind::relation);
-        auto r = query.find(id);
+        auto r = scope.find(id);
         if (r.is_ambiguous()) {
             report_relation_ambiguous(name);
             return find_symbol_result<scoped_relation_info>::error;
         }
         if (r) {
-            return { scoped_relation_info { *r, query } };
+            return { scoped_relation_info { *r, scope } };
         }
-        if (auto parent = query.parent()) {
+        if (auto parent = scope.parent()) {
             return find_relation_info_in_query(*parent, name);
         }
         return {};
@@ -1008,7 +1015,8 @@ std::vector<std::shared_ptr<function_decl const>> analyze_function_name(
         analyzer_context& context,
         ast::name::name const& name,
         std::size_t argument_count) {
-    name_scope empty_scope;
+    query_scope empty_query {};
+    name_scope empty_scope { empty_query };
     engine e { context, empty_scope };
     return e.collect_function_decl(name, argument_count);
 }
@@ -1017,7 +1025,8 @@ std::vector<std::shared_ptr<aggregation_decl const>> analyze_aggregation_name(
         analyzer_context& context,
         ast::name::name const& name,
         std::size_t argument_count) {
-    name_scope empty_scope;
+    query_scope empty_query {};
+    name_scope empty_scope { empty_query };
     engine e { context, empty_scope };
     return e.collect_aggregation_decl(name, argument_count);
 }
@@ -1042,7 +1051,8 @@ std::optional<schema_element<table_decl>> analyze_table_name(
         analyzer_context& context,
         ast::name::name const& name,
         bool mandatory) {
-    name_scope empty_scope;
+    query_scope empty_query {};
+    name_scope empty_scope { empty_query };
     engine e { context, empty_scope };
     return e.find_table_decl(name, mandatory);
 }
@@ -1051,7 +1061,8 @@ std::optional<schema_element<index_decl>> analyze_index_name(
         analyzer_context& context,
         ast::name::name const& name,
         bool mandatory) {
-    name_scope empty_scope;
+    query_scope empty_query {};
+    name_scope empty_scope { empty_query };
     engine e { context, empty_scope };
     return e.find_index_decl(name, mandatory);
 }
@@ -1060,7 +1071,8 @@ std::shared_ptr<schema_decl const> analyze_schema_name(
         analyzer_context& context,
         ast::name::name const& name,
         bool mandatory) {
-    name_scope empty_scope;
+    query_scope empty_query {};
+    name_scope empty_scope { empty_query };
     engine e { context, empty_scope };
     return e.find_schema_decl(name, mandatory);
 }

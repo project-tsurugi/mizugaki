@@ -1,14 +1,11 @@
 #pragma once
 
 #include <deque>
-#include <tuple>
+#include <functional>
 #include <vector>
 
 #include <tsl/hopscotch_map.h>
 
-#include <takatori/descriptor/variable.h>
-
-#include <takatori/util/enum_set.h>
 #include <takatori/util/optional_ptr.h>
 #include <takatori/util/reference_extractor.h>
 #include <takatori/util/reference_list_view.h>
@@ -19,30 +16,44 @@
 
 #include "find_element_result.h"
 #include "query_info.h"
+#include "query_scope.h"
 
 namespace mizugaki::analyzer::details {
 
-enum class name_scope_feature : std::size_t {
-    expose,
-    independent,
-    correlation,
-};
-
-using name_scope_feature_set = ::takatori::util::enum_set<
-        name_scope_feature,
-        name_scope_feature::expose,
-        name_scope_feature::correlation>;
-
+/**
+ * @brief represents names which are available in a query, or in a part of it.
+ * @details This can have the parent scope, which belongs to the same query, or its outer query.
+ *      The member functions only find names declared in this scope. The functions in analyze_name.h also
+ *      search the ancestor scopes, and nearer ones take precedence.
+ *      Note that, even if a variable was found in the ancestors, it may not be available in the query.
+ *      It depends on the relationship between the queries, which query_scope represents.
+ */
 class name_scope {
 public:
     using result_type = find_element_result<relation_info>;
     using const_result_type = find_element_result<relation_info const>;
     using position_type = std::size_t;
 
-    name_scope() = default;
-    explicit name_scope(name_scope_feature_set features);
-    explicit name_scope(name_scope& parent, name_scope_feature_set features);
-    explicit name_scope(::takatori::util::optional_ptr<name_scope> parent);
+    /**
+     * @brief creates a new empty instance.
+     * @param query the query which the names in this scope belong to
+     * @param parent the parent scope, which belongs to the same query or its outer query
+     */
+    explicit name_scope(
+            query_scope& query,
+            ::takatori::util::optional_ptr<name_scope> parent = {}) noexcept;
+
+    ~name_scope() = default;
+    name_scope(name_scope const&) = delete;
+    name_scope(name_scope&&) = delete;
+    name_scope& operator=(name_scope const&) = delete;
+    name_scope& operator=(name_scope&&) = delete;
+
+    /**
+     * @brief returns the query which the names in this scope belong to.
+     * @return the query
+     */
+    [[nodiscard]] query_scope& query() const noexcept;
 
     [[nodiscard]] ::takatori::util::optional_ptr<name_scope>& parent() noexcept;
     [[nodiscard]] ::takatori::util::optional_ptr<name_scope const> parent() const noexcept;
@@ -95,39 +106,10 @@ public:
      */
     [[nodiscard]] std::shared_ptr<query_info const> find_query(std::string_view name) const;
 
-    /**
-     * @brief returns the features of this name scope.
-     * @return the feature set
-     */
-    [[nodiscard]] name_scope_feature_set& features() noexcept;
-
-    /// @copydoc features()
-    [[nodiscard]] name_scope_feature_set features() const noexcept;
-
-    /**
-     * @brief list pairs of free variable, and its parameter variable in this scope.
-     * @return a vector of tuples, each containing a free variable and its corresponding parameter variable
-     */
-    [[nodiscard]] std::vector<std::tuple<::takatori::descriptor::variable, ::takatori::descriptor::variable>>&
-    list_parameters();
-
-    /// @copydoc list_parameters()
-    [[nodiscard]] std::vector<std::tuple<::takatori::descriptor::variable, ::takatori::descriptor::variable>> const&
-    list_parameters() const;
-
-    /**
-     * @brief adds a query parameter variable for the given free variable.
-     * @details if a parameter variable is already added for this scope, this returns the existing parameter variable
-     *      with not declaring a new one.
-     * @param free_variable the free variable appeared in the parent scope
-     * @return the parameter variable for the free variable
-     */
-    [[nodiscard]] ::takatori::descriptor::variable& add_parameter(
-        ::takatori::descriptor::variable const& free_variable);
-
 private:
     static constexpr position_type ambiguous = std::numeric_limits<position_type>::max();
 
+    std::reference_wrapper<query_scope> query_;
     ::takatori::util::optional_ptr<name_scope> parent_ {};
     std::deque<relation_info> owned_ {};
     std::vector<relation_info*> relations_ {};
@@ -138,9 +120,6 @@ private:
             std::shared_ptr<query_info const>,
             std::hash<std::string_view>,
             std::equal_to<>> query_map_ {};
-
-    name_scope_feature_set features_ {};
-    std::vector<std::tuple<::takatori::descriptor::variable, ::takatori::descriptor::variable>> parameters_ {};
 
     [[nodiscard]] std::optional<position_type> find_internal(std::string_view identifier) const;
     [[nodiscard]] std::optional<position_type> find_internal(::yugawara::storage::relation const& relation) const;

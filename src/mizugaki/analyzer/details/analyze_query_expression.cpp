@@ -149,14 +149,14 @@ public:
 
     [[nodiscard]] result_type process(
             ast::query::expression const& expression,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const& value_context) {
-        return dispatch(expression, std::move(parent), value_context);
+        return dispatch(expression, parent, value_context);
     }
 
     [[nodiscard]] result_type operator()(
             ast::query::expression const& expr,
-            optional_ptr<name_scope> const&,
+            name_scope&,
             row_value_context const&) {
         context_.report(
                 sql_analyzer_code::unsupported_feature,
@@ -170,9 +170,9 @@ public:
 
     [[nodiscard]] result_type operator()( // NOLINT(*-function-cognitive-complexity)
             ast::query::query const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const&) {
-        name_scope scope { parent };
+        name_scope scope { parent.query(), parent };
 
         // FROM ...
         auto from = process_from_clause(expr.from(), scope);
@@ -447,18 +447,15 @@ public:
 
     [[nodiscard]] result_type operator()(
             ast::query::table_reference const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& scope,
             row_value_context const&) {
-        name_scope scope { parent };
         return process_relation_reference(*expr.name(), scope);
     }
 
     [[nodiscard]] result_type operator()(
             ast::query::table_value_constructor const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& scope,
             row_value_context const& val) {
-        name_scope scope { parent };
-
         // compute row values only which is a row value constructor
         auto rows = create_vector<trelation::values::row>(expr.elements().size());
         for (auto&& row_value : expr.elements()) {
@@ -535,7 +532,7 @@ public:
 
     [[nodiscard]] result_type operator()(
             ast::query::binary_expression const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const& val) {
         using kind = ast::query::binary_operator;
         switch (*expr.operator_kind()) {
@@ -564,7 +561,7 @@ public:
 
     [[nodiscard]] result_type process_union(
             ast::query::binary_expression const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const& val) {
         if (expr.corresponding()) {
             context_.report(
@@ -634,7 +631,7 @@ public:
     template<class T>
     [[nodiscard]] result_type process_except_intersect(
             ast::query::binary_expression const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const& val) {
         using operator_type = T;
         if (expr.corresponding()) {
@@ -712,9 +709,9 @@ public:
 
     [[nodiscard]] result_type operator()(
             ast::query::with_expression const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const& val) {
-        name_scope scope { parent };
+        name_scope scope { parent.query(), parent };
 
         if (expr.is_recursive()) {
             context_.report(
@@ -737,8 +734,9 @@ public:
             name_scope& scope) {
         trelation::graph_type subgraph {};
         engine subengine { context_, subgraph };
-        name_scope common_table_scope { scope, { name_scope_feature::independent } };
-        auto result = subengine.dispatch(*element.expression(), common_table_scope, {});
+        query_scope common_table { scope.query(), query_scope_kind::independent };
+        name_scope common_table_names { common_table, scope };
+        auto result = subengine.dispatch(*element.expression(), common_table_names, {});
         if (!result) {
             return {};
         }
@@ -985,7 +983,7 @@ public:
                     expr.region());
             return {};
         }
-        name_scope next { scope, {} };
+        name_scope next { scope.query(), scope };
         auto result = dispatch(*expr.expression(), next, {});
         if (!result) {
             return {};
@@ -1015,7 +1013,7 @@ public:
         argument_types.reserve(expr.arguments().size());
         {
             // NOTE: the arguments can only refer the columns of the operand (and the outer queries)
-            name_scope input { optional_ptr<name_scope> { scope } };
+            name_scope input { scope.query(), scope };
             for (auto&& relation : operand.relations()) {
                 input.add_reference(relation);
             }
@@ -1358,7 +1356,7 @@ public:
             std::vector<relation_info>& left_relations,
             std::vector<relation_info>& right_relations) {
         // NOTE: the join condition can only refer the columns of the join operands (and the outer queries)
-        name_scope input { optional_ptr<name_scope> { scope } };
+        name_scope input { scope.query(), scope };
         for (auto&& relation : left_relations) {
             input.add_reference(relation);
         }
@@ -1571,9 +1569,9 @@ private:
 
     [[nodiscard]] result_type dispatch(
             ast::query::expression const& expr,
-            optional_ptr<name_scope> parent,
+            name_scope& parent,
             row_value_context const& val) {
-        return ast::query::dispatch(*this, expr, std::move(parent), val);
+        return ast::query::dispatch(*this, expr, parent, val);
     }
 
     [[nodiscard]] table_result dispatch(
@@ -1896,7 +1894,12 @@ analyze_query_expression_result analyze_query_expression(
         optional_ptr<name_scope> parent,
         row_value_context const& value_context) {
     engine e { context, graph };
-    return e.process(expression, std::move(parent), value_context);
+    if (parent) {
+        return e.process(expression, *parent, value_context);
+    }
+    query_scope main_query {};
+    name_scope root { main_query };
+    return e.process(expression, root, value_context);
 }
 
 [[nodiscard]] relation_info build_relation_info(

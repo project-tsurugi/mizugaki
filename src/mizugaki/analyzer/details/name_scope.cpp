@@ -1,33 +1,22 @@
 #include <mizugaki/analyzer/details/name_scope.h>
 
-#include <algorithm>
-
-#include <takatori/util/fail.h>
 #include <takatori/util/print_support.h>
 #include <takatori/util/optional_print_support.h>
 
-#include <yugawara/binding/factory.h>
-
 namespace mizugaki::analyzer::details {
-
-namespace descriptor = ::takatori::descriptor;
 
 using ::takatori::util::double_pointer_extractor;
 using ::takatori::util::optional_ptr;
 using ::takatori::util::reference_list_view;
 
-name_scope::name_scope(name_scope_feature_set features):
-    features_ { features }
-{}
-
-name_scope::name_scope(name_scope& parent, name_scope_feature_set features):
-    parent_ { parent },
-    features_ { features }
-{}
-
-name_scope::name_scope(optional_ptr<name_scope> parent):
+name_scope::name_scope(query_scope& query, optional_ptr<name_scope> parent) noexcept :
+    query_ { query },
     parent_ { std::move(parent) }
 {}
+
+query_scope& name_scope::query() const noexcept {
+    return query_;
+}
 
 optional_ptr<name_scope>& name_scope::parent() noexcept {
     return parent_;
@@ -145,42 +134,11 @@ std::shared_ptr<query_info const> name_scope::find_query(std::string_view name) 
     return {};
 }
 
-name_scope_feature_set& name_scope::features() noexcept {
-    return features_;
-}
-
-name_scope_feature_set name_scope::features() const noexcept {
-    return features_;
-}
-
-std::vector<std::tuple<descriptor::variable, descriptor::variable>>& name_scope::list_parameters() {
-    return parameters_;
-}
-
-std::vector<std::tuple<descriptor::variable, descriptor::variable>> const& name_scope::list_parameters() const {
-    return parameters_;
-}
-
-descriptor::variable& name_scope::add_parameter(descriptor::variable const& free_variable) {
-    auto iter = std::find_if(
-            parameters_.begin(),
-            parameters_.end(),
-            [&](auto const& pair) {
-                return free_variable == std::get<0>(pair);
-            });
-    if (iter != parameters_.end()) {
-        return std::get<1>(*iter);
-    }
-    ::yugawara::binding::factory factory {};
-    auto parameter = factory.frame_variable(free_variable);
-    auto&& entry = parameters_.emplace_back(free_variable, std::move(parameter));
-    return std::get<1>(entry);
-}
-
 std::ostream& operator<<(std::ostream& out, name_scope const& value) {
     using ::takatori::util::print_support;
     return out << "name_scope("
                << "this=" << &value << ", "
+               << "query=" << std::addressof(value.query()) << ", "
                << "parent=" << value.parent().get() << ", "
                << "references=" << print_support { value.references() } << ")";
 }

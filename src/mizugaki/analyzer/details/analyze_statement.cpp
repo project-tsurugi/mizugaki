@@ -473,7 +473,8 @@ public:
         if (!info_opt) {
             return {}; // error
         }
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         auto&& info = scope.add(std::move(*info_opt));
         auto index = info.primary_index();
 
@@ -576,7 +577,8 @@ public:
         if (!info_opt) {
             return {}; // error
         }
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         auto&& info = scope.add(std::move(*info_opt));
         auto index = info.primary_index();
 
@@ -1057,7 +1059,8 @@ public:
     [[nodiscard]] std::optional<::yugawara::storage::column_value> process_column_value(
             ast::statement::expression_constraint const& constraint,
             ::yugawara::storage::column const& prototype) {
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         auto result = analyze_scalar_expression(
                 context_,
                 *constraint.expression(),
@@ -1224,7 +1227,8 @@ public:
     [[nodiscard]] std::optional<std::int64_t> extract_sequence_value(
             ast::scalar::expression const& expr,
             bool is_int8) {
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         auto result = analyze_scalar_expression(
                 context_,
                 expr,
@@ -1314,7 +1318,8 @@ public:
             return {};
         }
 
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         scope.add(build_relation_info(context_, *table, false));
 
         auto index_keys = build_index_keys(constraint.key(), scope, constraint.region());
@@ -1345,7 +1350,8 @@ public:
             return false;
         }
 
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         scope.add(build_relation_info(context_, table, false));
 
         auto&& keys = primary_index.keys();
@@ -1894,7 +1900,8 @@ public:
             region = stmt.name()->region();
         }
 
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         scope.add(build_relation_info(context_, *table_ptr, false));
 
         auto index_keys = build_index_keys(stmt.keys(), scope, region);
@@ -2333,7 +2340,8 @@ public:
 
     [[nodiscard]] std::shared_ptr<tvalue::data const> resolve_partition_value(ast::scalar::expression const& expression) {
         // NOTE: `NULL` is reported as missing_context_of_null here, unless allow_context_independent_null() is set
-        name_scope scope {};
+        query_scope query {};
+        name_scope scope { query };
         auto result = analyze_scalar_expression(context_, expression, scope, {});
         if (!result) {
             return {};
