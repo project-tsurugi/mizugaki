@@ -10,6 +10,7 @@
 #include <mizugaki/ast/query/table_reference.h>
 #include <mizugaki/ast/query/table_value_constructor.h>
 #include <mizugaki/ast/query/binary_expression.h>
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/with_expression.h>
 
 #include <mizugaki/ast/query/grouping_element.h>
@@ -80,6 +81,7 @@ inline auto dispatch(Callback&& callback, E&& object, Args&&... args) {
             case table_reference::tag: return polymorphic_callback<table_reference>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
             case table_value_constructor::tag: return polymorphic_callback<table_value_constructor>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
             case binary_expression::tag: return polymorphic_callback<binary_expression>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
+            case ordered_expression::tag: return polymorphic_callback<ordered_expression>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
             case with_expression::tag: return polymorphic_callback<with_expression>(std::forward<Callback>(callback), std::forward<E>(object), std::forward<Args>(args)...);
         }
         impl::unsupported(object);

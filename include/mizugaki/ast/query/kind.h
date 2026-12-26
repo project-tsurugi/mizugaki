@@ -13,6 +13,7 @@ class query;
 class table_reference;
 class table_value_constructor;
 class binary_expression;
+class ordered_expression;
 class with_expression;
 
 /**
@@ -43,6 +44,12 @@ enum class kind {
      * @see binary_expression
      */
     binary_expression,
+
+    /**
+     * @copydoc ordered_expression
+     * @see ordered_expression
+     */
+    ordered_expression,
 
     /**
      * @copydoc with_expression
@@ -82,6 +89,9 @@ template<> struct type_of<kind, kind::table_value_constructor> : ::takatori::uti
 /// @brief provides implementation type of kind::binary_expression.
 template<> struct type_of<kind, kind::binary_expression> : ::takatori::util::meta_type<binary_expression> {};
 
+/// @brief provides implementation type of kind::ordered_expression.
+template<> struct type_of<kind, kind::ordered_expression> : ::takatori::util::meta_type<ordered_expression> {};
+
 /// @brief provides implementation type of kind::with_expression.
 template<> struct type_of<kind, kind::with_expression> : ::takatori::util::meta_type<with_expression> {};
 
@@ -97,6 +107,7 @@ inline constexpr std::string_view to_string_view(kind value) noexcept {
         case kind::table_reference: return "table_reference"sv;
         case kind::table_value_constructor: return "table_value_constructor"sv;
         case kind::binary_expression: return "binary_expression"sv;
+        case kind::ordered_expression: return "ordered_expression"sv;
         case kind::with_expression: return "with_expression"sv;
     }
     std::abort();

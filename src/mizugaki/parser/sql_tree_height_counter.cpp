@@ -346,6 +346,17 @@ public:
         return child_height + 1;
     }
 
+    [[nodiscard]] std::size_t operator()(ast::query::ordered_expression const& element, std::size_t depth) {
+        std::size_t child_height {};
+        accept(child_height, element.expression(), depth);
+        for (auto&& clause : element.order_by()) {
+            accept(child_height, clause.key(), depth);
+            accept(child_height, clause.collation(), depth);
+        }
+        accept(child_height, element.fetch_first(), depth);
+        return child_height + 1;
+    }
+
     [[nodiscard]] std::size_t operator()(ast::query::with_expression const& element, std::size_t depth) {
         std::size_t child_height {};
         for (auto&& clause: element.elements()) {

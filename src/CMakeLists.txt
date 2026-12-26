@@ -119,6 +119,7 @@ add_library(mizugaki
     mizugaki/ast/query/table_reference.cpp
     mizugaki/ast/query/table_value_constructor.cpp
     mizugaki/ast/query/binary_expression.cpp
+    mizugaki/ast/query/ordered_expression.cpp
     mizugaki/ast/query/with_expression.cpp
     mizugaki/ast/query/select_element.cpp
     mizugaki/ast/query/select_column.cpp

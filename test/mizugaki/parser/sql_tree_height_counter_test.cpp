@@ -7,12 +7,15 @@
 #include <utility>
 #include <vector>
 
+#include <mizugaki/ast/common/sort_element.h>
 #include <mizugaki/ast/common/target_element.h>
 
 #include <mizugaki/ast/statement/select_statement.h>
 
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/select_column.h>
+#include <mizugaki/ast/query/table_reference.h>
 
 #include <mizugaki/ast/table/table_reference.h>
 #include <mizugaki/ast/table/apply.h>
@@ -107,6 +110,25 @@ TEST_F(sql_tree_height_counter_test, element_not_node) {
     ASSERT_FALSE(error_);
 
     EXPECT_EQ(counter_->max_height(), 1 + 6);
+}
+
+TEST_F(sql_tree_height_counter_test, ordered_expression) {
+    // counts all of the body, the sort keys, and the max number of rows
+    auto height = [&](std::size_t body, std::size_t key, std::size_t collation, std::size_t fetch_first) {
+        counter_.emplace(100, 100);
+        std::vector<ast::common::sort_element> order_by {};
+        order_by.emplace_back(chain(key), qualified_name(collation));
+        auto expr = make<ast::query::ordered_expression>(
+                make<ast::query::table_reference>(qualified_name(body)),
+                std::move(order_by),
+                chain(fetch_first));
+        EXPECT_FALSE(error_);
+        return counter_->max_height();
+    };
+    EXPECT_EQ(height(20, 1, 1, 1), 1 + 1 + 20); // ordered_expression > table_reference > name
+    EXPECT_EQ(height(1, 20, 1, 1), 1 + 21); // ordered_expression > chain
+    EXPECT_EQ(height(1, 1, 20, 1), 1 + 20); // ordered_expression > name
+    EXPECT_EQ(height(1, 1, 1, 20), 1 + 21); // ordered_expression > chain
 }
 
 TEST_F(sql_tree_height_counter_test, apply) {

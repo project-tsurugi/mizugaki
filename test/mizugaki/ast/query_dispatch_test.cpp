@@ -18,11 +18,13 @@ TEST_F(query_dispatch_test, expression) {
     struct cb {
         int operator()(table_reference const&) { return 0; }
         int operator()(table_value_constructor const&) { return 1; }
+        int operator()(ordered_expression const&) { return 2; }
         int operator()(expression const&) { return -1; }
     };
     cb c;
     EXPECT_EQ(dispatch(c, as_lvref<expression>(table_reference { id() })), 0);
     EXPECT_EQ(dispatch(c, as_lvref<expression>(table_value_constructor {})), 1);
+    EXPECT_EQ(dispatch(c, as_lvref<expression>(ordered_expression { table_value_constructor {}, { vref() } })), 2);
 }
 
 TEST_F(query_dispatch_test, grouping_element) {
