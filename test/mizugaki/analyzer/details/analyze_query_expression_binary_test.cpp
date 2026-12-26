@@ -42,7 +42,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r);
         EXPECT_NE(count_error(), 0);
@@ -87,7 +87,7 @@ TEST_F(analyze_query_expression_binary_test, union_all) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -207,7 +207,7 @@ TEST_F(analyze_query_expression_binary_test, union_distinct) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -327,7 +327,7 @@ TEST_F(analyze_query_expression_binary_test, union_default) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -372,7 +372,7 @@ TEST_F(analyze_query_expression_binary_test, union_type_unification) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -544,7 +544,7 @@ TEST_F(analyze_query_expression_binary_test, except_all) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -664,7 +664,7 @@ TEST_F(analyze_query_expression_binary_test, except_distinct) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -783,7 +783,7 @@ TEST_F(analyze_query_expression_binary_test, except_default) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -897,7 +897,7 @@ TEST_F(analyze_query_expression_binary_test, intersect_all) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1017,7 +1017,7 @@ TEST_F(analyze_query_expression_binary_test, intersect_distinct) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();

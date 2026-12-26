@@ -47,7 +47,7 @@ private:
         analyzer_context& context,
         ::takatori::relation::graph_type& graph,
         ast::query::expression const& expression,
-        ::takatori::util::optional_ptr<name_scope const> parent,
+        name_scope const& parent,
         row_value_context const& value_context);
 
 [[nodiscard]] relation_info build_relation_info(

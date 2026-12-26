@@ -26,6 +26,9 @@
 #include <yugawara/aggregate/declaration.h>
 #include <yugawara/aggregate/configurable_provider.h>
 
+#include <mizugaki/analyzer/details/name_scope.h>
+#include <mizugaki/analyzer/details/query_scope.h>
+
 #include "../utils.h"
 
 namespace mizugaki::analyzer::details {
@@ -73,6 +76,9 @@ protected:
     ::yugawara::variable::configurable_provider host_parameters_ {};
 
     bool validate_scalar_expressions_ { true };
+
+    query_scope main_query_ {};
+    name_scope main_scope_ { main_query_ };
 
 private:
     analyzer_context context_;

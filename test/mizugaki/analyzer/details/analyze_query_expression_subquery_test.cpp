@@ -28,7 +28,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r);
         EXPECT_NE(count_error(), 0);
@@ -65,7 +65,7 @@ TEST_F(analyze_query_expression_subquery_test, simple) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -131,7 +131,7 @@ TEST_F(analyze_query_expression_subquery_test, correlation_column) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -203,7 +203,7 @@ TEST_F(analyze_query_expression_subquery_test, correlation_shrink_columns) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();

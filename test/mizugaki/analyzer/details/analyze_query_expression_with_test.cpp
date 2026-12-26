@@ -40,7 +40,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r) << diagnostics();
         EXPECT_NE(count_error(), 0);
@@ -74,7 +74,7 @@ TEST_F(analyze_query_expression_with_test, simple) {
                         id("q"),
                 },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -175,7 +175,7 @@ TEST_F(analyze_query_expression_with_test, order_by) {
                         },
                 },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -211,7 +211,7 @@ TEST_F(analyze_query_expression_with_test, column_names) {
                         id("q"),
                 },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -376,7 +376,7 @@ TEST_F(analyze_query_expression_with_test, column_not_exported) {
                         id("q"),
                 },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -503,7 +503,7 @@ TEST_F(analyze_query_expression_with_test, multiple_elements) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -593,7 +593,7 @@ TEST_F(analyze_query_expression_with_test, chain_elements) {
                         id("q2"),
                 },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();

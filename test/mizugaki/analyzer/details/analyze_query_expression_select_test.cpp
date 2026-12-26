@@ -46,7 +46,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r) << diagnostics();
         EXPECT_NE(count_error(), 0);
@@ -75,7 +75,7 @@ TEST_F(analyze_query_expression_select_test, simple) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -131,7 +131,7 @@ TEST_F(analyze_query_expression_select_test, select_asterisk_simple) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -204,7 +204,7 @@ TEST_F(analyze_query_expression_select_test, select_asterisk_qualified) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -279,7 +279,7 @@ TEST_F(analyze_query_expression_select_test, select_multiple_select_element) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -335,7 +335,7 @@ TEST_F(analyze_query_expression_select_test, select_relation_name) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -382,7 +382,7 @@ TEST_F(analyze_query_expression_select_test, select_corelation_name) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -511,7 +511,7 @@ TEST_F(analyze_query_expression_select_test, without_tables) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -580,7 +580,7 @@ TEST_F(analyze_query_expression_select_test, where) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -638,7 +638,7 @@ TEST_F(analyze_query_expression_select_test, distinct) {
                     },
                     {},
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -697,7 +697,7 @@ TEST_F(analyze_query_expression_select_test, distinct_multiple_columns) {
                     },
                     {},
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -762,7 +762,7 @@ TEST_F(analyze_query_expression_select_test, order_by) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -845,7 +845,7 @@ TEST_F(analyze_query_expression_select_test, order_by_multiple_columns) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -933,7 +933,7 @@ TEST_F(analyze_query_expression_select_test, order_by_expression) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1055,7 +1055,7 @@ TEST_F(analyze_query_expression_select_test, limit) {
                             literal(number("10")),
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1121,7 +1121,7 @@ TEST_F(analyze_query_expression_select_test, order_by_limit) {
                             literal(number("5")),
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1413,7 +1413,7 @@ TEST_F(analyze_query_expression_select_test, hidden_column_asterisk) {
                             ast::table::table_reference { id("testing") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1446,7 +1446,7 @@ TEST_F(analyze_query_expression_select_test, hidden_column_qualified_asterisk) {
                             ast::table::table_reference { id("testing") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1533,7 +1533,7 @@ TEST_F(analyze_query_expression_select_test, synthesized_column_asterisk) {
                             ast::table::table_reference { id("testing") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1567,7 +1567,7 @@ TEST_F(analyze_query_expression_select_test, synthesized_column_qualified_name) 
                             ast::table::table_reference { id("testing") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();

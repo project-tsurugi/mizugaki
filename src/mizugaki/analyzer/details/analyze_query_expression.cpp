@@ -1891,15 +1891,10 @@ analyze_query_expression_result analyze_query_expression(
         analyzer_context& context,
         trelation::graph_type& graph,
         ast::query::expression const& expression,
-        optional_ptr<name_scope const> parent,
+        name_scope const& parent,
         row_value_context const& value_context) {
     engine e { context, graph };
-    if (parent) {
-        return e.process(expression, *parent, value_context);
-    }
-    query_scope main_query {};
-    name_scope root { main_query };
-    return e.process(expression, root, value_context);
+    return e.process(expression, parent, value_context);
 }
 
 [[nodiscard]] relation_info build_relation_info(

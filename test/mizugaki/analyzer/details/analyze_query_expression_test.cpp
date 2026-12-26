@@ -36,7 +36,7 @@ TEST_F(analyze_query_expression_test, table_reference) {
             ast::query::table_reference {
                     id("testing"),
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -197,7 +197,7 @@ TEST_F(analyze_query_expression_test, table_value_constructor) {
                             literal(number("3")),
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -268,7 +268,7 @@ TEST_F(analyze_query_expression_test, table_value_constructor_multiple_rows) {
                             literal(number("6")),
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();

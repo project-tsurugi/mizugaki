@@ -163,11 +163,13 @@ public:
             return {};
         }
 
+        query_scope query {};
+        name_scope scope { query };
         auto result = analyze_query_expression(
                 context_,
                 *graph,
                 *stmt.expression(),
-                {},
+                scope,
                 {});
 
         if (!result) {
@@ -268,11 +270,13 @@ public:
         }
 
         auto graph = std::make_unique<::takatori::relation::graph_type>();
+        query_scope query {};
+        name_scope scope { query };
         auto source = analyze_query_expression(
                 context_,
                 *graph,
                 *stmt.expression(),
-                {},
+                scope,
                 row_value_context { std::move(columns_context) });
         if (!source) {
             return {}; // error

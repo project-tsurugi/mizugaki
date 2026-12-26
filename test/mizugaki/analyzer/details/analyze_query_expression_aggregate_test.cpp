@@ -47,7 +47,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r);
         EXPECT_NE(count_error(), 0);
@@ -127,7 +127,7 @@ TEST_F(analyze_query_expression_aggregate_test, whole_count_asterisk) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -194,7 +194,7 @@ TEST_F(analyze_query_expression_aggregate_test, whole_count_value) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -281,7 +281,7 @@ TEST_F(analyze_query_expression_aggregate_test, whole_count_subquery) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -394,7 +394,7 @@ TEST_F(analyze_query_expression_aggregate_test, whole_sum_twice) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -480,7 +480,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by) {
                             ast::query::grouping_column { id("v") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -556,7 +556,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_columns_multiple) {
                             ast::query::grouping_column { id("x") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -634,7 +634,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_columns_duplicate) {
                             ast::query::grouping_column { id("v") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -712,7 +712,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_expression) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -811,7 +811,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_expression_duplicate) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -903,7 +903,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_expression_refer_top) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1001,7 +1001,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_expression_refer_subexp
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1098,7 +1098,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_expression_refer_in_arg
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1185,7 +1185,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_having) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1268,7 +1268,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_having_exists) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1349,7 +1349,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_having_in) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1442,7 +1442,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_expression_having) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1532,7 +1532,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_order_by) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1622,7 +1622,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_where) {
                             ast::query::grouping_column { id("v") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1703,7 +1703,7 @@ TEST_F(analyze_query_expression_aggregate_test, having_without_group_by) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1770,7 +1770,7 @@ TEST_F(analyze_query_expression_aggregate_test, having_without_group_by_where) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1824,7 +1824,7 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_empty) {
                             std::vector<std::unique_ptr<ast::query::grouping_element>> {},
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -2164,7 +2164,7 @@ TEST_F(analyze_query_expression_aggregate_test, host_variable_bare) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -2234,7 +2234,7 @@ TEST_F(analyze_query_expression_aggregate_test, host_variable_in_set_function) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();

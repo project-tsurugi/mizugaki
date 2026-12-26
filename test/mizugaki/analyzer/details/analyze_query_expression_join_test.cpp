@@ -65,7 +65,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r);
         EXPECT_NE(count_error(), 0);
@@ -219,7 +219,7 @@ protected:
                                 },
                         },
                 },
-                {},
+                main_scope_,
                 {});
         ASSERT_TRUE(r) << diagnostics();
         expect_no_error();
@@ -258,7 +258,7 @@ protected:
                                 },
                         },
                 },
-                {},
+                main_scope_,
                 {});
         ASSERT_TRUE(r) << diagnostics();
         expect_no_error();
@@ -295,7 +295,7 @@ protected:
                                 },
                         },
                 },
-                {},
+                main_scope_,
                 {});
         ASSERT_TRUE(r) << diagnostics();
         expect_no_error();
@@ -406,7 +406,7 @@ protected:
                                 },
                         },
                 },
-                {},
+                main_scope_,
                 {});
         if (!r) {
             ADD_FAILURE() << diagnostics();
@@ -501,7 +501,7 @@ TEST_F(analyze_query_expression_join_test, multiple_from) {
                             ast::table::table_reference { id("b") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -571,7 +571,7 @@ TEST_F(analyze_query_expression_join_test, join_cross) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -648,7 +648,7 @@ TEST_F(analyze_query_expression_join_test, join_inner) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -725,7 +725,7 @@ TEST_F(analyze_query_expression_join_test, join_left) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -805,7 +805,7 @@ TEST_F(analyze_query_expression_join_test, join_right) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -885,7 +885,7 @@ TEST_F(analyze_query_expression_join_test, join_full) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -969,7 +969,7 @@ TEST_F(analyze_query_expression_join_test, self_join) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1044,7 +1044,7 @@ TEST_F(analyze_query_expression_join_test, join_columns) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1119,7 +1119,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_multiple) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1282,7 +1282,7 @@ TEST_F(analyze_query_expression_join_test, qualified_asterisk_left) {
                             ast::table::table_reference { id("b") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1334,7 +1334,7 @@ TEST_F(analyze_query_expression_join_test, qualified_asterisk_right) {
                             ast::table::table_reference { id("b") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r);
     expect_no_error();
@@ -1402,7 +1402,7 @@ TEST_F(analyze_query_expression_join_test, join_condition_left_nested) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1457,7 +1457,7 @@ TEST_F(analyze_query_expression_join_test, join_condition_right_nested) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1533,7 +1533,7 @@ TEST_F(analyze_query_expression_join_test, join_condition_outer_reference) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1595,7 +1595,7 @@ TEST_F(analyze_query_expression_join_test, asterisk_nested) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1734,7 +1734,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_nested) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1865,7 +1865,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_common_in_where) {
                             vref(id("k")),
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1923,7 +1923,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_common_in_group_by) {
                             ast::query::grouping_column { id("k") },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1975,7 +1975,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_asterisk) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -2029,7 +2029,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_asterisk_multiple) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -2079,7 +2079,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_chain) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -2231,7 +2231,7 @@ TEST_F(analyze_query_expression_join_test, join_columns_many) {
                             }
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();

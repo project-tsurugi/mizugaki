@@ -43,7 +43,7 @@ protected:
                 context(),
                 graph,
                 expression,
-                {},
+                main_scope_,
                 {});
         EXPECT_FALSE(r);
         EXPECT_NE(count_error(), 0);
@@ -97,7 +97,7 @@ TEST_F(analyze_query_expression_apply_test, simple) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -183,7 +183,7 @@ TEST_F(analyze_query_expression_apply_test, cross) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -245,7 +245,7 @@ TEST_F(analyze_query_expression_apply_test, outer) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -313,7 +313,7 @@ TEST_F(analyze_query_expression_apply_test, arguments) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -392,7 +392,7 @@ TEST_F(analyze_query_expression_apply_test, multiple_columns) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -482,7 +482,7 @@ TEST_F(analyze_query_expression_apply_test, column_case) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -558,7 +558,7 @@ TEST_F(analyze_query_expression_apply_test, correlation_columns) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -645,7 +645,7 @@ TEST_F(analyze_query_expression_apply_test, correlation_column_case) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
@@ -1140,7 +1140,7 @@ TEST_F(analyze_query_expression_apply_test, arguments_join) {
                             },
                     },
             },
-            {},
+            main_scope_,
             {});
     ASSERT_TRUE(r) << diagnostics();
     expect_no_error();
