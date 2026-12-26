@@ -121,6 +121,8 @@ enum class sql_analyzer_code {
     inconsistent_columns,
     /// @brief aggregation target column exists at wrong position.
     invalid_aggregation_column,
+    /// @brief the sort key is not available for the query (e.g. it is not determined by the result of SELECT DISTINCT).
+    invalid_sort_key,
 
     /// @brief input type is not distinguished for the overloaded operations.
     ambiguous_type,
@@ -199,6 +201,7 @@ inline constexpr std::string_view to_string_view(sql_analyzer_code value) noexce
         case kind::inconsistent_table: return "inconsistent_table"sv;
         case kind::inconsistent_columns: return "inconsistent_columns"sv;
         case kind::invalid_aggregation_column: return "invalid_aggregation_column"sv;
+        case kind::invalid_sort_key: return "invalid_sort_key"sv;
 
         case kind::invalid_unsigned_integer: return "invalid_unsigned_integer"sv;
 

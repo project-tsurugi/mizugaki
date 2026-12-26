@@ -557,6 +557,7 @@ public:
         if (checker.check(key.value())) {
             return key;
         }
+        // FIXME: use sql_analyzer_code::invalid_sort_key, after the SQL execution engine supports it
         context_.report(
                 sql_analyzer_code::invalid_aggregation_column,
                 "sort keys of SELECT DISTINCT must be determined only by the selected columns",
