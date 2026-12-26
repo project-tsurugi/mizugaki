@@ -7,10 +7,12 @@
 
 #include <cstddef>
 
+#include <mizugaki/ast/common/sort_element.h>
 #include <mizugaki/ast/common/vector.h>
 #include <mizugaki/ast/node.h>
 #include <mizugaki/ast/name/name.h>
 #include <mizugaki/ast/name/simple.h>
+#include <mizugaki/ast/query/expression.h>
 #include <mizugaki/ast/type/type.h>
 #include <mizugaki/ast/scalar/expression.h>
 #include <mizugaki/ast/statement/statement.h>
@@ -161,6 +163,21 @@ public:
     [[nodiscard]] node_ptr<ast::type::type> try_build_type(node_ptr<ast::scalar::expression>& expr);
 
     [[nodiscard]] node_ptr<ast::scalar::expression> try_fold_literal(node_ptr<ast::scalar::expression> expression);
+
+    /**
+     * @brief builds a query expression with ORDER BY and LIMIT.
+     * @param expression the body expression
+     * @param order_by the elements of ORDER BY, or empty if it is not specified
+     * @param fetch_first the operand of LIMIT, or empty if it is not specified
+     * @param location the location of the whole expression
+     * @return the built expression
+     * @return the body expression itself if neither of them is specified
+     */
+    [[nodiscard]] node_ptr<ast::query::expression> build_ordered_expression(
+            node_ptr<ast::query::expression> expression,
+            std::vector<ast::common::sort_element> order_by,
+            node_ptr<ast::scalar::expression> fetch_first,
+            location_type location);
 
     template<class T>
     [[nodiscard]] bool validate(location_type location, std::vector<T> const& elements, element_kind kind) {

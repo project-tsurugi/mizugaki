@@ -13,6 +13,7 @@
 #include <mizugaki/ast/statement/update_statement.h>
 #include <mizugaki/ast/statement/select_statement.h>
 
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/with_expression.h>
 #include <mizugaki/ast/query/table_value_constructor.h>
@@ -313,7 +314,7 @@ TEST_F(sql_parser_limit_test, ordering_element_ok) {
     ASSERT_TRUE(r.has_value());
 
     auto&& s = downcast<ast::statement::select_statement>(*r.value()->statements()[0]);
-    auto&& q = downcast<ast::query::query>(*s.expression());
+    auto&& q = downcast<ast::query::ordered_expression>(*s.expression());
     ASSERT_EQ(q.order_by().size(), 2);
 }
 

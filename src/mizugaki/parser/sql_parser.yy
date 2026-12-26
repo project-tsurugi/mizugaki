@@ -929,11 +929,13 @@
 %nterm <node_ptr<ast::name::name>> collate_clause_opt
 %nterm <node_ptr<ast::scalar::expression>> having_clause_opt
 %nterm <element_vector<ast::common::sort_element>> order_by_clause_opt
+%nterm <element_vector<ast::common::sort_element>> order_by_clause
 %nterm <element_vector<ast::common::sort_element>> sort_specification_list
 %nterm <ast::common::sort_element> sort_specification
 %nterm <std::optional<ast::common::regioned<ast::common::ordering_specification>>> ordering_specification_opt
 %nterm <std::optional<ast::common::regioned<ast::common::null_ordering_specification>>> null_ordering_specification_opt
 %nterm <node_ptr<ast::scalar::expression>> limit_clause_opt
+%nterm <node_ptr<ast::scalar::expression>> limit_clause
 
 %nterm <regioned<ast::table::join_type>> join_type
 %nterm <regioned<ast::table::join_type>> natural_join_type
@@ -2463,15 +2465,29 @@ query_expression
     ;
 
 // query expression which is not entirely enclosed in parentheses
+// NOTE: ORDER BY and LIMIT are applied to the whole of the query body, instead of its last operand
 query_expression_root
-    : WITH recursive_opt[r] with_list[w] query_body[e]
+    : WITH recursive_opt[r] with_list[w] query_body[e] order_by_clause_opt[o] limit_clause_opt[l]
         {
             $$ = driver.node<ast::query::with_expression>(
                     $r,
                     $w,
-                    $e,
+                    driver.build_ordered_expression($e, $o, $l, @e | @l),
                     @$);
         }
+    | query_body[e] order_by_clause[o] limit_clause_opt[l]
+        {
+            $$ = driver.build_ordered_expression($e, $o, $l, @$);
+        }
+    | query_body[e] limit_clause[l]
+        {
+            $$ = driver.build_ordered_expression(
+                    $e,
+                    driver.element_vector<ast::common::sort_element>(), // order_by
+                    $l,
+                    @$);
+        }
+    // NOTE: query body without ORDER BY and LIMIT, except one which is entirely enclosed in parentheses
     | query_body_part[e]
         {
             $$ = $e;
@@ -2639,8 +2655,6 @@ query_primary_part
             where_clause_opt[w]
             group_by_clause_opt[g]
             having_clause_opt[h]
-            order_by_clause_opt[o]
-            limit_clause_opt[l]
         {
             $$ = driver.node<ast::query::query>(
                     $q,
@@ -2649,8 +2663,8 @@ query_primary_part
                     $w,
                     $g,
                     $h,
-                    $o,
-                    $l,
+                    driver.element_vector<ast::common::sort_element>(), // order_by
+                    nullptr, // limit
                     @$);
         }
     | SELECT
@@ -2837,7 +2851,14 @@ order_by_clause_opt
         {
             $$ = driver.element_vector<ast::common::sort_element>();
         }
-    | ORDER BY sort_specification_list[l]
+    | order_by_clause[c]
+        {
+            $$ = $c;
+        }
+    ;
+
+order_by_clause
+    : ORDER BY sort_specification_list[l]
         {
             $$ = $l;
         }
@@ -2907,7 +2928,14 @@ limit_clause_opt
         {
             $$ = nullptr;
         }
-    | LIMIT value_expression[e]
+    | limit_clause[c]
+        {
+            $$ = $c;
+        }
+    ;
+
+limit_clause
+    : LIMIT value_expression[e]
         {
             $$ = $e;
         }

@@ -15,6 +15,7 @@
 #include <mizugaki/ast/name/qualified.h>
 #include <mizugaki/ast/type/user_defined.h>
 #include <mizugaki/ast/literal/numeric.h>
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/scalar/literal_expression.h>
 #include <mizugaki/ast/scalar/unary_expression.h>
 #include <mizugaki/ast/scalar/variable_reference.h>
@@ -297,6 +298,21 @@ sql_driver::node_ptr<ast::type::type> sql_driver::try_build_type(node_ptr<ast::s
         return node<ast::type::user_defined>(std::move(v.name()), v.region());
     }
     return {};
+}
+
+sql_driver::node_ptr<ast::query::expression> sql_driver::build_ordered_expression(
+        node_ptr<ast::query::expression> expression,
+        std::vector<ast::common::sort_element> order_by,
+        node_ptr<ast::scalar::expression> fetch_first,
+        location_type location) {
+    if (order_by.empty() && !fetch_first) {
+        return expression;
+    }
+    return node<ast::query::ordered_expression>(
+            std::move(expression),
+            std::move(order_by),
+            std::move(fetch_first),
+            location);
 }
 
 std::optional<std::size_t> sql_driver::to_size(ast::common::chars const& str, location_type location) { // NOLINT: non-static for calling conv

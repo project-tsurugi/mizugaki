@@ -4,6 +4,7 @@
 
 #include <mizugaki/ast/statement/select_statement.h>
 
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/table_reference.h>
 #include <mizugaki/ast/query/table_value_constructor.h>
@@ -13,6 +14,7 @@
 #include <mizugaki/ast/query/select_column.h>
 #include <mizugaki/ast/query/grouping_column.h>
 
+#include <mizugaki/ast/table/subquery.h>
 #include <mizugaki/ast/table/table_reference.h>
 
 #include <mizugaki/ast/scalar/literal_expression.h>
@@ -343,24 +345,20 @@ TEST_F(sql_parser_query_test, query_order_by) {
     auto result = parse("SELECT C0 FROM T0 ORDER BY C0, C1 ASC, C2 DESC;");
     ASSERT_TRUE(result) << diagnostics(result);
 
-    EXPECT_EQ(extract(result), (query::query {
-            { // SELECT
-                    query::select_column {
-                            scalar::variable_reference {
-                                    name::simple { "C0" },
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::query {
+                    { // SELECT
+                            query::select_column {
+                                    scalar::variable_reference {
+                                            name::simple { "C0" },
+                                    },
                             },
                     },
-            },
-            { // FROM
-                    table::table_reference {
-                            name::simple { "T0" },
+                    { // FROM
+                            table::table_reference {
+                                    name::simple { "T0" },
+                            },
                     },
-            },
-            { // WHERE
-            },
-            { // GROUP BY
-            },
-            { // HAVING
             },
             { // ORDER BY
                     name::simple { "C0" },
@@ -380,29 +378,260 @@ TEST_F(sql_parser_query_test, query_limit) {
     auto result = parse("SELECT C0 FROM T0 LIMIT 10;");
     ASSERT_TRUE(result) << diagnostics(result);
 
-    EXPECT_EQ(extract(result), (query::query {
-            { // SELECT
-                    query::select_column {
-                            scalar::variable_reference {
-                                    name::simple { "C0" },
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::query {
+                    { // SELECT
+                            query::select_column {
+                                    scalar::variable_reference {
+                                            name::simple { "C0" },
+                                    },
                             },
                     },
-            },
-            { // FROM
-                    table::table_reference {
-                            name::simple { "T0" },
+                    { // FROM
+                            table::table_reference {
+                                    name::simple { "T0" },
+                            },
                     },
-            },
-            { // WHERE
-            },
-            { // GROUP BY
-            },
-            { // HAVING
             },
             { // ORDER BY
             },
             int_literal("10"),
     }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_union) {
+    // must be applied to the whole of UNION
+    auto result = parse("TABLE T0 UNION ALL TABLE T1 ORDER BY C0 LIMIT 10;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::binary_expression {
+                    query::table_reference { name::simple { "T0" } },
+                    query::binary_operator::union_,
+                    query::set_quantifier::all,
+                    query::table_reference { name::simple { "T1" } },
+            },
+            { name::simple { "C0" } },
+            int_literal("10"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_intersect) {
+    auto result = parse("TABLE T0 INTERSECT TABLE T1 LIMIT 10;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::binary_expression {
+                    query::table_reference { name::simple { "T0" } },
+                    query::binary_operator::intersect,
+                    query::table_reference { name::simple { "T1" } },
+            },
+            {},
+            int_literal("10"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_operand) {
+    // requires parentheses to apply them to only the operands
+    auto result = parse("(TABLE T0 LIMIT 1) UNION (TABLE T1 ORDER BY C1 LIMIT 2) LIMIT 3;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::binary_expression {
+                    query::ordered_expression {
+                            query::table_reference { name::simple { "T0" } },
+                            {},
+                            int_literal("1"),
+                    },
+                    query::binary_operator::union_,
+                    query::ordered_expression {
+                            query::table_reference { name::simple { "T1" } },
+                            { name::simple { "C1" } },
+                            int_literal("2"),
+                    },
+            },
+            {},
+            int_literal("3"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_left_operand) {
+    for (auto&& sql : {
+            "SELECT * FROM T0 LIMIT 1 UNION TABLE T1;",
+            "SELECT * FROM T0 ORDER BY C0 UNION TABLE T1;",
+            "SELECT * FROM T0 LIMIT 1 INTERSECT TABLE T1;",
+    }) {
+        auto result = parse(sql);
+        ASSERT_FALSE(result) << sql;
+        EXPECT_EQ(result.diagnostic().code(), sql_parser_code::unexpected_token) << diagnostics(result);
+    }
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_table_value_constructor) {
+    auto result = parse("VALUES (1), (2) LIMIT 1;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::table_value_constructor {
+                    scalar::value_constructor { int_literal("1") },
+                    scalar::value_constructor { int_literal("2") },
+            },
+            {},
+            int_literal("1"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_query_wo_from) {
+    auto result = parse("SELECT 1 LIMIT 1;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::query {
+                    { // SELECT
+                            query::select_column { int_literal("1") },
+                    },
+            },
+            {},
+            int_literal("1"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_parenthesized) {
+    // the body does not have its own ordering
+    query::ordered_expression expected {
+            query::table_reference { name::simple { "T0" } },
+            { name::simple { "C0" } },
+            int_literal("1"),
+    };
+    for (auto&& sql : {
+            "TABLE T0 ORDER BY C0 LIMIT 1;",
+            "(TABLE T0) ORDER BY C0 LIMIT 1;",
+            "((TABLE T0)) ORDER BY C0 LIMIT 1;",
+            "(TABLE T0 ORDER BY C0 LIMIT 1);",
+            "((TABLE T0) ORDER BY C0 LIMIT 1);",
+    }) {
+        auto result = parse(sql);
+        ASSERT_TRUE(result) << sql << ": " << diagnostics(result);
+        EXPECT_EQ(extract(result), expected) << sql;
+    }
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_nested) {
+    auto result = parse("(TABLE T0 ORDER BY C0 LIMIT 2) LIMIT 1;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::ordered_expression {
+                    query::table_reference { name::simple { "T0" } },
+                    { name::simple { "C0" } },
+                    int_literal("2"),
+            },
+            {},
+            int_literal("1"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_with_expression) {
+    // must be in the WITH expression, because the sort keys can refer to the common table expressions
+    query::with_expression expected {
+            {
+                    {
+                            name::simple { "q" },
+                            query::table_reference { name::simple { "T0" } },
+                    },
+            },
+            query::ordered_expression {
+                    query::table_reference { name::simple { "q" } },
+                    { name::simple { "C0" } },
+                    int_literal("1"),
+            },
+    };
+    for (auto&& sql : {
+            "WITH q AS (TABLE T0) TABLE q ORDER BY C0 LIMIT 1;",
+            "WITH q AS (TABLE T0) (TABLE q) ORDER BY C0 LIMIT 1;",
+            "WITH q AS (TABLE T0) (TABLE q ORDER BY C0 LIMIT 1);",
+    }) {
+        auto result = parse(sql);
+        ASSERT_TRUE(result) << sql << ": " << diagnostics(result);
+        EXPECT_EQ(extract(result), expected) << sql;
+    }
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_with_in_parens) {
+    // the same restriction as the operands of UNION
+    for (auto&& sql : {
+            "(WITH q AS (TABLE T0) TABLE q) LIMIT 1;",
+            "(WITH q AS (TABLE T0) TABLE q) ORDER BY C0;",
+            "TABLE T0 UNION ((WITH q AS (TABLE T1) TABLE q) LIMIT 1);",
+    }) {
+        auto result = parse(sql);
+        ASSERT_FALSE(result) << sql;
+        EXPECT_EQ(result.diagnostic().code(), sql_parser_code::syntax_error) << diagnostics(result);
+    }
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_table_subquery) {
+    auto result = parse("SELECT * FROM (TABLE T0 ORDER BY C0 LIMIT 1) AS S;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::query {
+            { query::select_asterisk {} },
+            {
+                    table::subquery {
+                            query::ordered_expression {
+                                    query::table_reference { name::simple { "T0" } },
+                                    { name::simple { "C0" } },
+                                    int_literal("1"),
+                            },
+                            name::simple { "S" },
+                    },
+            },
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_scalar_subquery) {
+    auto result = parse("SELECT (TABLE T0 LIMIT 1) LIMIT 2;");
+    ASSERT_TRUE(result) << diagnostics(result);
+
+    EXPECT_EQ(extract(result), (query::ordered_expression {
+            query::query {
+                    {
+                            query::select_column {
+                                    scalar::subquery {
+                                            query::ordered_expression {
+                                                    query::table_reference { name::simple { "T0" } },
+                                                    {},
+                                                    int_literal("1"),
+                                            },
+                                    },
+                            },
+                    },
+            },
+            {},
+            int_literal("2"),
+    }));
+}
+
+TEST_F(sql_parser_query_test, order_by_limit_region) {
+    auto text = [](std::string_view sql, query::expression const& expr) {
+        return sql.substr(expr.region().begin, expr.region().end - expr.region().begin);
+    };
+    {
+        std::string_view sql = "TABLE T0 UNION TABLE T1 LIMIT 1;";
+        auto result = parse(sql);
+        ASSERT_TRUE(result) << diagnostics(result);
+        auto&& ordered = downcast<query::ordered_expression>(extract(result));
+        EXPECT_EQ(text(sql, ordered), "TABLE T0 UNION TABLE T1 LIMIT 1");
+        EXPECT_EQ(text(sql, *ordered.expression()), "TABLE T0 UNION TABLE T1");
+    }
+    {
+        std::string_view sql = "WITH q AS (TABLE T0) TABLE q ORDER BY C0;";
+        auto result = parse(sql);
+        ASSERT_TRUE(result) << diagnostics(result);
+        auto&& with = downcast<query::with_expression>(extract(result));
+        EXPECT_EQ(text(sql, with), "WITH q AS (TABLE T0) TABLE q ORDER BY C0");
+        EXPECT_EQ(text(sql, *with.expression()), "TABLE q ORDER BY C0");
+    }
 }
 
 TEST_F(sql_parser_query_test, query_wo_from) {
