@@ -289,98 +289,25 @@ public:
             output = distinct.output();
         }
 
-        optional_ptr<trelation::project> sort_columns {};
-        optional_ptr<trelation::intermediate::limit> sort_limit {};
-        if (auto&& specs = expr.order_by(); !specs.empty()) {
-            auto sort_keys = create_vector<trelation::intermediate::limit::sort_key>(specs.size());
-            auto&& project = graph_.emplace<trelation::project>(std::vector<trelation::project::column> {});
-            project.columns().reserve(specs.size());
-            for (auto&& spec : specs) {
-                if (spec.collation()) {
-                    context_.report(
-                            sql_analyzer_code::unsupported_feature,
-                            "collation in ORDER BY is not yet supported",
-                            spec.region());
-                    return {};
-                }
-                if (spec.null_location()) {
-                    context_.report(
-                            sql_analyzer_code::unsupported_feature,
-                            "NULLS FIRST/LAST in ORDER BY is not yet supported",
-                            spec.region());
-                    return {};
-                }
-                auto result = analyze_scalar_expression(context_, *spec.key(), scope);
-                if (!result) {
-                    return {};
-                }
-                if (result.saw_aggregate()) {
-                    set_functions.activate();
-                }
-                if (result.value().kind() == tscalar::immediate::tag) {
-                    context_.report(
-                            sql_analyzer_code::unsupported_feature,
-                            "plain literal is not allowed in ORDER BY clause",
-                            spec.key()->region());
-                    return {};
-                }
-                // FIXME: debug string for order key column
-                auto variable = factory_.stream_variable();
-                variable.region() = result.value().region();
-                auto direction = convert(spec.direction());
-                if (!direction) {
-                    context_.clear_expression_resolution(result.release());
-                    return {};
-                }
-                project.columns().emplace_back(variable, result.release());
-                sort_keys.emplace_back(std::move(variable), *direction);
-            }
-            if (!context_.resolve(project)) {
-                return {};
-            }
-            auto&& limit = graph_.insert(context_.create<trelation::intermediate::limit>(
-                    specs.front().region() | specs.back().region(),
-                    std::vector<tdescriptor::variable> {},
-                    std::move(sort_keys)));
-            if (!context_.resolve(limit)) {
-                return {};
-            }
-
-            project.input().connect_to(*output);
-            limit.input().connect_to(project.output());
-            output = limit.output();
-            sort_columns = project;
-            sort_limit = limit;
+        // ORDER BY ... LIMIT ...
+        auto ordering = process_ordering(
+                expr.order_by(),
+                expr.limit(),
+                *output,
+                scope,
+                [&](ast::scalar::expression const& key) {
+                    auto result = analyze_scalar_expression(context_, key, scope);
+                    if (result && result.saw_aggregate()) {
+                        set_functions.activate();
+                    }
+                    return result;
+                });
+        if (!ordering.output) {
+            return {};
         }
+        output = ordering.output;
+        optional_ptr<trelation::project> sort_columns { ordering.sort_columns };
 
-        // LIMIT
-        if (expr.limit()) {
-            auto nrows_expr = analyze_scalar_expression(context_, *expr.limit(), scope);
-            if (!nrows_expr) {
-                return {};
-            }
-            auto nrows = extract_size(nrows_expr.release());
-            if (!nrows) {
-                return {};
-            }
-            // NOTE: we never check aggregated view, because the operand must be a constant
-            if (sort_limit) {
-                // NOTE: combine previous ORDER BY operation to represent a "top-k" operator
-                sort_limit->row_slice().count() = *nrows;
-                // FIXME: update region
-            } else {
-                auto&& limit = graph_.insert(context_.create<trelation::intermediate::limit>(
-                        expr.limit()->region(),
-                        create_vector<tdescriptor::variable>(),
-                        create_vector<trelation::intermediate::limit::sort_key>(),
-                        trelation::intermediate::limit::row_slice_type { {}, *nrows }));
-                if (!context_.resolve(limit)) {
-                    return {};
-                }
-                limit.input().connect_to(*output);
-                output = limit.output();
-            }
-        }
         if (set_functions.active()) {
             if (auto project = select_columns) {
                 for (auto&& column : project->columns()) {
@@ -419,7 +346,127 @@ public:
             }
         }
         // NOTE: the result is explicitly ordered only if ORDER BY is explicitly specified in this query
-        return { *output, std::move(info), static_cast<bool>(sort_limit) };
+        return { *output, std::move(info), static_cast<bool>(sort_columns) };
+    }
+
+    /**
+     * @brief the result of process_ordering().
+     */
+    struct ordering_result {
+        /// @brief the output port, or empty if the analysis was failed.
+        optional_ptr<output_port> output {};
+
+        /// @brief the operator which computes the sort keys, or empty if ORDER BY is not specified.
+        optional_ptr<trelation::project> sort_columns {};
+    };
+
+    /**
+     * @brief adds operators for ORDER BY and LIMIT.
+     * @details This just returns the input if neither of them is specified.
+     * @param order_by the elements of ORDER BY, or empty if it is not specified
+     * @param limit the operand of LIMIT, or empty if it is not specified
+     * @param input the output port of the relation to order
+     * @param limit_scope the scope to analyze the operand of LIMIT
+     * @param analyze_key the function to analyze the individual sort keys
+     * @return the result
+     */
+    template<class AnalyzeKey>
+    [[nodiscard]] ordering_result process_ordering( // NOLINT(*-function-cognitive-complexity)
+            std::vector<ast::common::sort_element> const& order_by,
+            std::unique_ptr<ast::scalar::expression> const& limit,
+            output_port& input,
+            name_scope const& limit_scope,
+            AnalyzeKey const& analyze_key) {
+        ordering_result result { input };
+        optional_ptr<trelation::intermediate::limit> sort_limit {};
+        if (!order_by.empty()) {
+            auto sort_keys = create_vector<trelation::intermediate::limit::sort_key>(order_by.size());
+            auto&& project = graph_.emplace<trelation::project>(std::vector<trelation::project::column> {});
+            project.columns().reserve(order_by.size());
+            for (auto&& spec : order_by) {
+                if (spec.collation()) {
+                    context_.report(
+                            sql_analyzer_code::unsupported_feature,
+                            "collation in ORDER BY is not yet supported",
+                            spec.region());
+                    return {};
+                }
+                if (spec.null_location()) {
+                    context_.report(
+                            sql_analyzer_code::unsupported_feature,
+                            "NULLS FIRST/LAST in ORDER BY is not yet supported",
+                            spec.region());
+                    return {};
+                }
+                auto key = analyze_key(*spec.key());
+                if (!key) {
+                    return {};
+                }
+                if (key.value().kind() == tscalar::immediate::tag) {
+                    context_.report(
+                            sql_analyzer_code::unsupported_feature,
+                            "plain literal is not allowed in ORDER BY clause",
+                            spec.key()->region());
+                    return {};
+                }
+                // FIXME: debug string for order key column
+                auto variable = factory_.stream_variable();
+                variable.region() = key.value().region();
+                auto direction = convert(spec.direction());
+                if (!direction) {
+                    context_.clear_expression_resolution(key.release());
+                    return {};
+                }
+                project.columns().emplace_back(variable, key.release());
+                sort_keys.emplace_back(std::move(variable), *direction);
+            }
+            if (!context_.resolve(project)) {
+                return {};
+            }
+            auto&& sort = graph_.insert(context_.create<trelation::intermediate::limit>(
+                    order_by.front().region() | order_by.back().region(),
+                    std::vector<tdescriptor::variable> {},
+                    std::move(sort_keys)));
+            if (!context_.resolve(sort)) {
+                return {};
+            }
+
+            project.input().connect_to(*result.output);
+            sort.input().connect_to(project.output());
+            result.output = sort.output();
+            result.sort_columns = project;
+            sort_limit = sort;
+        }
+
+        // LIMIT
+        if (limit) {
+            auto nrows_expr = analyze_scalar_expression(context_, *limit, limit_scope);
+            if (!nrows_expr) {
+                return {};
+            }
+            auto nrows = extract_size(nrows_expr.release());
+            if (!nrows) {
+                return {};
+            }
+            // NOTE: we never check aggregated view, because the operand must be a constant
+            if (sort_limit) {
+                // NOTE: combine previous ORDER BY operation to represent a "top-k" operator
+                sort_limit->row_slice().count() = *nrows;
+                // FIXME: update region
+            } else {
+                auto&& slice = graph_.insert(context_.create<trelation::intermediate::limit>(
+                        limit->region(),
+                        create_vector<tdescriptor::variable>(),
+                        create_vector<trelation::intermediate::limit::sort_key>(),
+                        trelation::intermediate::limit::row_slice_type { {}, *nrows }));
+                if (!context_.resolve(slice)) {
+                    return {};
+                }
+                slice.input().connect_to(*result.output);
+                result.output = slice.output();
+            }
+        }
+        return result;
     }
 
     [[nodiscard]] std::optional<trelation::sort_direction> convert(
