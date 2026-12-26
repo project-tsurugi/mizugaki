@@ -6,7 +6,7 @@
 
 #include <mizugaki/ast/query/expression.h>
 #include <mizugaki/analyzer/details/analyzer_context.h>
-#include <mizugaki/analyzer/details/query_scope.h>
+#include <mizugaki/analyzer/details/name_scope.h>
 #include <mizugaki/analyzer/details/relation_info.h>
 #include <mizugaki/analyzer/details/row_value_context.h>
 
@@ -47,7 +47,7 @@ private:
         analyzer_context& context,
         ::takatori::relation::graph_type& graph,
         ast::query::expression const& expression,
-        ::takatori::util::optional_ptr<query_scope> parent,
+        ::takatori::util::optional_ptr<name_scope> parent,
         row_value_context const& value_context);
 
 [[nodiscard]] relation_info build_relation_info(

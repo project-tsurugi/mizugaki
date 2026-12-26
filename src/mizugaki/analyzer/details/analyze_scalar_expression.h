@@ -6,7 +6,7 @@
 
 #include <mizugaki/ast/scalar/expression.h>
 #include <mizugaki/analyzer/details/analyzer_context.h>
-#include <mizugaki/analyzer/details/query_scope.h>
+#include <mizugaki/analyzer/details/name_scope.h>
 #include <mizugaki/analyzer/details/value_context.h>
 
 namespace mizugaki::analyzer::details {
@@ -35,7 +35,7 @@ private:
 [[nodiscard]] analyze_scalar_expression_result analyze_scalar_expression(
         analyzer_context& context,
         ast::scalar::expression const& expression,
-        query_scope& scope,
+        name_scope& scope,
         value_context const& value_context = {});
 
 /**

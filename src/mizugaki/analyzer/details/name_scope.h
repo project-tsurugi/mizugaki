@@ -22,30 +22,30 @@
 
 namespace mizugaki::analyzer::details {
 
-enum class query_scope_feature : std::size_t {
+enum class name_scope_feature : std::size_t {
     expose,
     independent,
     correlation,
 };
 
-using query_scope_feature_set = ::takatori::util::enum_set<
-        query_scope_feature,
-        query_scope_feature::expose,
-        query_scope_feature::correlation>;
+using name_scope_feature_set = ::takatori::util::enum_set<
+        name_scope_feature,
+        name_scope_feature::expose,
+        name_scope_feature::correlation>;
 
-class query_scope {
+class name_scope {
 public:
     using result_type = find_element_result<relation_info>;
     using const_result_type = find_element_result<relation_info const>;
     using position_type = std::size_t;
 
-    query_scope() = default;
-    explicit query_scope(query_scope_feature_set features);
-    explicit query_scope(query_scope& parent, query_scope_feature_set features);
-    explicit query_scope(::takatori::util::optional_ptr<query_scope> parent);
+    name_scope() = default;
+    explicit name_scope(name_scope_feature_set features);
+    explicit name_scope(name_scope& parent, name_scope_feature_set features);
+    explicit name_scope(::takatori::util::optional_ptr<name_scope> parent);
 
-    [[nodiscard]] ::takatori::util::optional_ptr<query_scope>& parent() noexcept;
-    [[nodiscard]] ::takatori::util::optional_ptr<query_scope const> parent() const noexcept;
+    [[nodiscard]] ::takatori::util::optional_ptr<name_scope>& parent() noexcept;
+    [[nodiscard]] ::takatori::util::optional_ptr<name_scope const> parent() const noexcept;
     [[nodiscard]] ::takatori::util::reference_list_view<::takatori::util::double_pointer_extractor<relation_info>> references() noexcept;
     [[nodiscard]] ::takatori::util::reference_list_view<::takatori::util::double_pointer_extractor<relation_info const>> references() const noexcept;
 
@@ -96,13 +96,13 @@ public:
     [[nodiscard]] std::shared_ptr<query_info const> find_query(std::string_view name) const;
 
     /**
-     * @brief returns the features of this query scope.
+     * @brief returns the features of this name scope.
      * @return the feature set
      */
-    [[nodiscard]] query_scope_feature_set& features() noexcept;
+    [[nodiscard]] name_scope_feature_set& features() noexcept;
 
     /// @copydoc features()
-    [[nodiscard]] query_scope_feature_set features() const noexcept;
+    [[nodiscard]] name_scope_feature_set features() const noexcept;
 
     /**
      * @brief list pairs of free variable, and its parameter variable in this scope.
@@ -128,7 +128,7 @@ public:
 private:
     static constexpr position_type ambiguous = std::numeric_limits<position_type>::max();
 
-    ::takatori::util::optional_ptr<query_scope> parent_ {};
+    ::takatori::util::optional_ptr<name_scope> parent_ {};
     std::deque<relation_info> owned_ {};
     std::vector<relation_info*> relations_ {};
     ::tsl::hopscotch_map<std::string, position_type, std::hash<std::string_view>, std::equal_to<>> name_map_ {};
@@ -139,13 +139,13 @@ private:
             std::hash<std::string_view>,
             std::equal_to<>> query_map_ {};
 
-    query_scope_feature_set features_ {};
+    name_scope_feature_set features_ {};
     std::vector<std::tuple<::takatori::descriptor::variable, ::takatori::descriptor::variable>> parameters_ {};
 
     [[nodiscard]] std::optional<position_type> find_internal(std::string_view identifier) const;
     [[nodiscard]] std::optional<position_type> find_internal(::yugawara::storage::relation const& relation) const;
 };
 
-std::ostream& operator<<(std::ostream& out, query_scope const& value);
+std::ostream& operator<<(std::ostream& out, name_scope const& value);
 
 } // namespace mizugaki::analyzer::details

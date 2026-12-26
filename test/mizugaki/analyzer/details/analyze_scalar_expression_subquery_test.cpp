@@ -31,7 +31,7 @@ using namespace ::mizugaki::analyzer::testing;
 
 class analyze_scalar_expression_subquery_test : public test_parent {
 protected:
-    query_scope scope;
+    name_scope scope;
 
     void invalid(ast::scalar::expression const& expression) {
         auto r = analyze_scalar_expression(

@@ -42,7 +42,7 @@ namespace {
 
 class scoped_relation_info {
 public:
-    explicit scoped_relation_info(relation_info const& found, optional_ptr<query_scope const> scope = {}) noexcept:
+    explicit scoped_relation_info(relation_info const& found, optional_ptr<name_scope const> scope = {}) noexcept:
         found_ { found },
         scope_ { scope.get() }
     {}
@@ -55,18 +55,18 @@ public:
         return scope_ != nullptr;
     }
 
-    [[nodiscard]] optional_ptr<query_scope const> scope() const noexcept {
+    [[nodiscard]] optional_ptr<name_scope const> scope() const noexcept {
         return optional_ptr { scope_ };
     }
 
 private:
     relation_info const& found_;
-    query_scope const* scope_;
+    name_scope const* scope_;
 };
 
 struct scoped_variable_info {
 
-    explicit scoped_variable_info(descriptor::variable found, optional_ptr<query_scope const> scope = {}) noexcept :
+    explicit scoped_variable_info(descriptor::variable found, optional_ptr<name_scope const> scope = {}) noexcept :
         found_ { std::move(found) },
         scope_ { scope.get() }
     {}
@@ -83,13 +83,13 @@ struct scoped_variable_info {
         return scope_ != nullptr;
     }
 
-    [[nodiscard]] optional_ptr<query_scope const> scope() const noexcept {
+    [[nodiscard]] optional_ptr<name_scope const> scope() const noexcept {
         return optional_ptr { scope_ };
     }
 
 private:
     descriptor::variable found_;
-    query_scope const* scope_;
+    name_scope const* scope_;
 };
 
 struct saw_error_t {
@@ -123,13 +123,13 @@ using symbol_info = std::variant<
 
 class engine {
 public:
-    engine(analyzer_context& context, query_scope const& scope) noexcept :
+    engine(analyzer_context& context, name_scope const& scope) noexcept :
         context_ { context },
         scope_ { scope }
     {}
 
     [[nodiscard]] std::unique_ptr<tscalar::expression> find_variable( // NOLINT(readability-function-cognitive-complexity)
-            query_scope& scope,
+            name_scope& scope,
             ast::name::name const& name) {
         auto alternatives = find_symbol(scope, name, {
                 symbol_kind::column_variable,
@@ -147,17 +147,17 @@ public:
                         std::move(v->found()));
             }
             // or, variables declared in ancestor scope must be exposed
-            if (v->scope()->features().contains(query_scope_feature::expose)) {
-                std::vector<query_scope*> scopes {};
+            if (v->scope()->features().contains(name_scope_feature::expose)) {
+                std::vector<name_scope*> scopes {};
                 for (optional_ptr current = scope;
                         current && current.get() != v->scope().get();
                         current = current->parent()) {
                     auto features = current->features();
-                    if (features.contains(query_scope_feature::independent)) {
+                    if (features.contains(name_scope_feature::independent)) {
                         scopes.clear();
                         break;
                     }
-                    if (features.contains(query_scope_feature::correlation)) {
+                    if (features.contains(name_scope_feature::correlation)) {
                         scopes.push_back(current.get());
                     }
                 }
@@ -374,7 +374,7 @@ public:
 
 private:
     analyzer_context& context_;
-    query_scope const& scope_;
+    name_scope const& scope_;
 
     template<class T>
     [[nodiscard]] auto to_descriptor(T&& t) const {
@@ -398,7 +398,7 @@ private:
     }
 
     [[nodiscard]] symbol_info find_symbol(
-            query_scope const& scope,
+            name_scope const& scope,
             ast::name::name const& name,
             symbol_kind_set targets,
             bool report_not_found = true) {
@@ -451,7 +451,7 @@ private:
     }
 
     [[nodiscard]] symbol_info find_symbol_primary( // NOLINT(*-function-cognitive-complexity)
-            query_scope const& scope,
+            name_scope const& scope,
             ast::name::simple const& name,
             symbol_kind_set targets,
             bool report_not_found = true) {
@@ -570,7 +570,7 @@ private:
     }
 
     [[nodiscard]] symbol_info find_symbol_qualified( // NOLINT(*-function-cognitive-complexity)
-            query_scope const& scope,
+            name_scope const& scope,
             symbol_info qualifier,
             ast::name::qualified const& qualified_name,
             symbol_kind_set targets,
@@ -787,7 +787,7 @@ private:
     }
 
     [[nodiscard]] find_symbol_result<scoped_relation_info> find_relation_info_in_schema(
-            query_scope const& scope,
+            name_scope const& scope,
             schema_decl const& schema,
             ast::name::simple const& name) {
         if (auto decl = find_relation_decl_in_schema(schema, name); decl.found()) {
@@ -808,7 +808,7 @@ private:
     }
 
     [[nodiscard]] find_symbol_result<query_info const*> find_query_in_query(
-            query_scope const& scope,
+            name_scope const& scope,
             ast::name::simple const& name) {
         ast::common::chars buffer;
         for (optional_ptr current { scope }; current; current = current->parent()) {
@@ -820,7 +820,7 @@ private:
     }
 
     [[nodiscard]] find_symbol_result<scoped_variable_info> find_variable_in_query(
-            query_scope const& scope,
+            name_scope const& scope,
             ast::name::simple const& name) {
         ast::common::chars buffer;
         std::optional<descriptor::variable> found {};
@@ -889,7 +889,7 @@ private:
     }
 
     [[nodiscard]] find_symbol_result<scoped_relation_info> find_relation_info_in_query(
-            query_scope const& query,
+            name_scope const& query,
             ast::name::simple const& name) {
         ast::common::chars buffer;
         auto id = to_identifier(name.last_name(), buffer, name_kind::relation);
@@ -999,7 +999,7 @@ private:
 std::unique_ptr<tscalar::expression> analyze_variable_name(
         analyzer_context& context,
         ast::name::name const& name,
-        query_scope& scope) {
+        name_scope& scope) {
     engine e { context, scope };
     return e.find_variable(scope, name);
 }
@@ -1008,7 +1008,7 @@ std::vector<std::shared_ptr<function_decl const>> analyze_function_name(
         analyzer_context& context,
         ast::name::name const& name,
         std::size_t argument_count) {
-    query_scope empty_scope;
+    name_scope empty_scope;
     engine e { context, empty_scope };
     return e.collect_function_decl(name, argument_count);
 }
@@ -1017,7 +1017,7 @@ std::vector<std::shared_ptr<aggregation_decl const>> analyze_aggregation_name(
         analyzer_context& context,
         ast::name::name const& name,
         std::size_t argument_count) {
-    query_scope empty_scope;
+    name_scope empty_scope;
     engine e { context, empty_scope };
     return e.collect_aggregation_decl(name, argument_count);
 }
@@ -1025,7 +1025,7 @@ std::vector<std::shared_ptr<aggregation_decl const>> analyze_aggregation_name(
 optional_ptr<relation_info const> analyze_relation_info_name(
         analyzer_context& context,
         ast::name::name const& name,
-        query_scope const& scope) {
+        name_scope const& scope) {
     engine e { context, scope };
     return e.find_relation_info(name);
 }
@@ -1033,7 +1033,7 @@ optional_ptr<relation_info const> analyze_relation_info_name(
 declared_relation analyze_relation_name(
         analyzer_context& context,
         ast::name::name const& name,
-        query_scope const& scope) {
+        name_scope const& scope) {
     engine e { context, scope };
     return e.find_relation_decl(name);
 }
@@ -1042,7 +1042,7 @@ std::optional<schema_element<table_decl>> analyze_table_name(
         analyzer_context& context,
         ast::name::name const& name,
         bool mandatory) {
-    query_scope empty_scope;
+    name_scope empty_scope;
     engine e { context, empty_scope };
     return e.find_table_decl(name, mandatory);
 }
@@ -1051,7 +1051,7 @@ std::optional<schema_element<index_decl>> analyze_index_name(
         analyzer_context& context,
         ast::name::name const& name,
         bool mandatory) {
-    query_scope empty_scope;
+    name_scope empty_scope;
     engine e { context, empty_scope };
     return e.find_index_decl(name, mandatory);
 }
@@ -1060,7 +1060,7 @@ std::shared_ptr<schema_decl const> analyze_schema_name(
         analyzer_context& context,
         ast::name::name const& name,
         bool mandatory) {
-    query_scope empty_scope;
+    name_scope empty_scope;
     engine e { context, empty_scope };
     return e.find_schema_decl(name, mandatory);
 }

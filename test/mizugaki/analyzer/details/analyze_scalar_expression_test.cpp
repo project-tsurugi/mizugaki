@@ -29,7 +29,7 @@ using namespace ::mizugaki::analyzer::testing;
 
 class analyze_scalar_expression_test : public test_parent {
 protected:
-    query_scope scope;
+    name_scope scope;
 
     void invalid(ast::scalar::expression const& expression) {
         auto r = analyze_scalar_expression(
@@ -69,7 +69,7 @@ TEST_F(analyze_scalar_expression_test, literal_expression) {
 TEST_F(analyze_scalar_expression_test, variable_reference) {
     auto&& ctxt = context();
     auto c0 = vd("x", ttype::int8 {});
-    query_scope scope {};
+    name_scope scope {};
     auto&& rinfo = scope.add({});
     rinfo.add({ {}, c0, "x" });
 
@@ -85,7 +85,7 @@ TEST_F(analyze_scalar_expression_test, variable_reference) {
 
 TEST_F(analyze_scalar_expression_test, variable_reference_not_found) {
     auto c0 = vdesc();
-    query_scope scope {};
+    name_scope scope {};
 
     auto r = analyze_scalar_expression(
             context(),

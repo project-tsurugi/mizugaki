@@ -6,7 +6,7 @@
 
 #include <mizugaki/ast/type/type.h>
 #include <mizugaki/analyzer/details/analyzer_context.h>
-#include <mizugaki/analyzer/details/query_scope.h>
+#include <mizugaki/analyzer/details/name_scope.h>
 
 namespace mizugaki::analyzer::details {
 

@@ -130,7 +130,7 @@ protected:
 TEST_F(analyze_name_primary_test, column_variable) {
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v, "c0", });
 
@@ -142,7 +142,7 @@ TEST_F(analyze_name_primary_test, column_variable) {
 }
 
 TEST_F(analyze_name_primary_test, column_variable_missing_variable) {
-    query_scope scope;
+    name_scope scope;
     auto r = analyze_variable_name(
             context(),
             id("c0"),
@@ -155,7 +155,7 @@ TEST_F(analyze_name_primary_test, column_variable_multiple_variables) {
     auto v1 = vdesc();
     auto v2 = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v0, "c0", });
     relation.add({ {}, v1, "c1", });
@@ -173,7 +173,7 @@ TEST_F(analyze_name_primary_test, column_variable_primary_relations) {
     auto v1 = vdesc();
     auto v2 = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     scope.add({ {}, "r0" });
     scope.add({ {}, "r1" });
     scope.add({ {}, "r2" });
@@ -197,7 +197,7 @@ TEST_F(analyze_name_primary_test, column_variable_ambiguous_in_relation) {
     auto v1 = vdesc();
     auto v2 = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v0, "c0", });
     relation.add({ {}, v1, "c1", });
@@ -221,7 +221,7 @@ TEST_F(analyze_name_primary_test, column_variable_ambiguous_over_relation) {
     auto v1 = vdesc();
     auto v2 = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     scope.reserve(3);
     auto&& q0 = scope.add({ {}, "r0" });
     auto&& q1 = scope.add({ {}, "r1" });
@@ -248,7 +248,7 @@ TEST_F(analyze_name_primary_test, column_variable_ambiguous_but_unique_exported)
     auto v1 = vdesc();
     auto v2 = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v0, "c0", false, });
     relation.add({ {}, v1, "c0", true, });
@@ -264,7 +264,7 @@ TEST_F(analyze_name_primary_test, column_variable_ambiguous_but_unique_exported)
 TEST_F(analyze_name_primary_test, column_variable_not_exported) {
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v, "c0", false, });
 
@@ -278,11 +278,11 @@ TEST_F(analyze_name_primary_test, column_variable_not_exported) {
 TEST_F(analyze_name_primary_test, column_variable_parameter) {
     auto v = vdesc();
 
-    query_scope parent { { query_scope_feature::expose } };
+    name_scope parent { { name_scope_feature::expose } };
     auto&& relation = parent.add({});
     relation.add({ {}, v, "c0", });
 
-    query_scope scope { parent, { query_scope_feature::correlation } };
+    name_scope scope { parent, { name_scope_feature::correlation } };
 
     auto r = analyze_variable_name(
             context(),
@@ -300,13 +300,13 @@ TEST_F(analyze_name_primary_test, column_variable_parameter) {
 TEST_F(analyze_name_primary_test, column_variable_parameter_nested) {
     auto v = vdesc();
 
-    query_scope ancestor { { query_scope_feature::expose } };
+    name_scope ancestor { { name_scope_feature::expose } };
     auto&& relation = ancestor.add({});
     relation.add({ {}, v, "c0", });
 
-    query_scope parent { ancestor, {} };
+    name_scope parent { ancestor, {} };
 
-    query_scope scope { parent, { query_scope_feature::correlation } };
+    name_scope scope { parent, { name_scope_feature::correlation } };
 
     auto r = analyze_variable_name(
             context(),
@@ -325,13 +325,13 @@ TEST_F(analyze_name_primary_test, column_variable_parameter_nested) {
 TEST_F(analyze_name_primary_test, column_variable_parameter_nested_not_exposed) {
     auto v = vdesc();
 
-    query_scope ancestor {};
+    name_scope ancestor {};
     auto&& relation = ancestor.add({});
     relation.add({ {}, v, "c0", });
 
-    query_scope parent { ancestor, { query_scope_feature::expose } };
+    name_scope parent { ancestor, { name_scope_feature::expose } };
 
-    query_scope scope { parent, { query_scope_feature::correlation } };
+    name_scope scope { parent, { name_scope_feature::correlation } };
 
     auto r = analyze_variable_name(
             context(),
@@ -348,7 +348,7 @@ TEST_F(analyze_name_primary_test, schema_variable) {
 
     auto x0 = sv0->add({ "x0", ttype::int8 {} });
 
-    query_scope scope;
+    name_scope scope;
     auto r = analyze_variable_name(
             context(),
             id("x0"),
@@ -365,7 +365,7 @@ TEST_F(analyze_name_primary_test, schema_variable_multiple_variables) {
     auto x1 = sv0->add({ "x1", ttype::int8 {} });
     auto x2 = sv0->add({ "x2", ttype::int8 {} });
 
-    query_scope scope;
+    name_scope scope;
     auto r = analyze_variable_name(
             context(),
             id("x1"),
@@ -390,7 +390,7 @@ TEST_F(analyze_name_primary_test, schema_variable_multiple_schemas) {
     auto x1 = sv1->add({ "x1", ttype::int8 {} });
     auto x2 = sv2->add({ "x2", ttype::int8 {} });
 
-    query_scope scope;
+    name_scope scope;
     auto r = analyze_variable_name(
             context(),
             id("x1"),
@@ -415,7 +415,7 @@ TEST_F(analyze_name_primary_test, schema_variable_multiple_schemas_override) {
     auto x1 = sv1->add({ "x1", ttype::int8 {} });
     auto x2 = sv2->add({ "x1", ttype::int8 {} });
 
-    query_scope scope;
+    name_scope scope;
     auto r = analyze_variable_name(
             context(),
             id("x1"),
@@ -426,7 +426,7 @@ TEST_F(analyze_name_primary_test, schema_variable_multiple_schemas_override) {
 TEST_F(analyze_name_primary_test, relation_info_relation) {
     auto t = storages_->add_table({ "t", {} });
 
-    query_scope scope;
+    name_scope scope;
     scope.add({ *t });
 
     auto r = analyze_relation_info_name(
@@ -439,7 +439,7 @@ TEST_F(analyze_name_primary_test, relation_info_relation) {
 TEST_F(analyze_name_primary_test, relation_info_correlation) {
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     scope.add({ {}, "r" });
 
     auto r = analyze_relation_info_name(
@@ -452,7 +452,7 @@ TEST_F(analyze_name_primary_test, relation_info_correlation) {
 TEST_F(analyze_name_primary_test, relation_info_multiple) {
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     scope.reserve(3);
     scope.add({ {}, "r0" });
     scope.add({ {}, "r1" });
@@ -468,7 +468,7 @@ TEST_F(analyze_name_primary_test, relation_info_multiple) {
 TEST_F(analyze_name_primary_test, relation_info_missing) {
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     scope.add({ {}, "r0" });
     scope.add({ {}, "r1" });
     scope.add({ {}, "r2" });
@@ -483,7 +483,7 @@ TEST_F(analyze_name_primary_test, relation_info_missing) {
 TEST_F(analyze_name_primary_test, relation_info_ambiguous) {
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     scope.add({ {}, "r" });
     scope.add({ {}, "r" });
 
@@ -497,10 +497,10 @@ TEST_F(analyze_name_primary_test, relation_info_ambiguous) {
 TEST_F(analyze_name_primary_test, relation_info_parent) {
     auto t = storages_->add_table({ "t", {} });
 
-    query_scope parent;
+    name_scope parent;
     parent.add({ *t });
 
-    query_scope scope { parent, {} };
+    name_scope scope { parent, {} };
 
     auto r = analyze_relation_info_name(
             context(),
@@ -540,7 +540,7 @@ TEST_F(analyze_name_primary_test, relation_decl_subquery) {
             std::vector { c0, },
             std::vector<std::optional<std::string>> { "c0" });
 
-    query_scope scope {};
+    name_scope scope {};
     auto added = scope.add("q", info);
     ASSERT_TRUE(added);
 
@@ -1090,7 +1090,7 @@ TEST_F(analyze_name_primary_test, regular_to_lowercase_enabled) {
     options_.lowercase_regular_identifiers() = true;
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v, "c0", });
 
@@ -1105,7 +1105,7 @@ TEST_F(analyze_name_primary_test, regular_to_lowercase_disabled) {
     options_.lowercase_regular_identifiers() = false;
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v, "c0", });
 
@@ -1120,7 +1120,7 @@ TEST_F(analyze_name_primary_test, delimited_to_lowercase) {
     options_.lowercase_regular_identifiers() = true;
     auto v = vdesc();
 
-    query_scope scope;
+    name_scope scope;
     auto&& relation = scope.add({});
     relation.add({ {}, v, "c0", });
 

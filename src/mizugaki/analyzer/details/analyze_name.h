@@ -19,8 +19,8 @@
 #include <mizugaki/ast/name/name.h>
 
 #include "analyzer_context.h"
+#include "name_scope.h"
 #include "query_info.h"
-#include "query_scope.h"
 
 namespace mizugaki::analyzer::details {
 
@@ -41,12 +41,12 @@ using schema_element = std::pair<
 [[nodiscard]] std::unique_ptr<::takatori::scalar::expression> analyze_variable_name(
         analyzer_context& context,
         ast::name::name const& name,
-        query_scope& scope);
+        name_scope& scope);
 
 [[nodiscard]] ::takatori::util::optional_ptr<relation_info const> analyze_relation_info_name(
         analyzer_context& context,
         ast::name::name const& name,
-        query_scope const& scope);
+        name_scope const& scope);
 
 /// @brief the result of analyze_relation_name()
 using declared_relation = std::variant<
@@ -62,13 +62,13 @@ using declared_relation = std::variant<
  *    - CTEs - returns as query_info
  * @param context The analyzer context.
  * @param name The AST representation of the relation name.
- * @param scope the query scope to search within (for CTEs)
+ * @param scope the name scope to search within (for CTEs)
  * @return An optional pointer to the relation declaration if found; otherwise, an empty optional.
  */
 [[nodiscard]] declared_relation analyze_relation_name(
         analyzer_context& context,
         ast::name::name const& name,
-        query_scope const& scope = {});
+        name_scope const& scope = {});
 
 [[nodiscard]] std::vector<std::shared_ptr<::yugawara::function::declaration const>> analyze_function_name(
         analyzer_context& context,

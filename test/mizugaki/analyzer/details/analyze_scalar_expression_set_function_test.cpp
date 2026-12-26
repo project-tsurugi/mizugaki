@@ -35,7 +35,7 @@ using namespace ::mizugaki::analyzer::testing;
 
 class analyze_scalar_expression_set_function_test : public test_parent {
 protected:
-    query_scope scope {};
+    name_scope scope {};
 
     ::takatori::descriptor::aggregate_function descriptor(std::shared_ptr<::yugawara::aggregate::declaration const> decl) {
         return ::yugawara::binding::factory {}(std::move(decl));

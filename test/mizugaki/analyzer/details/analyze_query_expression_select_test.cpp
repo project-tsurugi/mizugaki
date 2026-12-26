@@ -424,7 +424,7 @@ TEST_F(analyze_query_expression_select_test, select_query_info) {
                     },
             },
     });
-    query_scope scope {};
+    name_scope scope {};
     auto added = scope.add("q", std::make_shared<query_info>(query_info {
             std::make_shared<trelation::graph_type const>(std::move(inner)),
             {

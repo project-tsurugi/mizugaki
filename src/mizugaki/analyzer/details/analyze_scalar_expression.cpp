@@ -69,7 +69,7 @@ class engine {
 public:
     explicit engine(
             analyzer_context& context,
-            query_scope& scope) noexcept :
+            name_scope& scope) noexcept :
         context_ { context },
         scope_ { scope }
     {}
@@ -643,13 +643,13 @@ public:
         ::takatori::relation::graph_type subgraph {};
 
         auto original_features = scope_.features();
-        scope_.features().insert(query_scope_feature::expose);
+        scope_.features().insert(name_scope_feature::expose);
         ::takatori::util::finalizer restore_features {
                 [&] {
                     scope_.features() = original_features;
                 }
         };
-        query_scope parameter_scope { scope_, { query_scope_feature::correlation } };
+        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
@@ -755,13 +755,13 @@ public:
         ::takatori::relation::graph_type subgraph {};
 
         auto original_features = scope_.features();
-        scope_.features().insert(query_scope_feature::expose);
+        scope_.features().insert(name_scope_feature::expose);
         ::takatori::util::finalizer restore_features {
             [&] {
                 scope_.features() = original_features;
             }
         };
-        query_scope parameter_scope { scope_, { query_scope_feature::correlation } };
+        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
@@ -999,13 +999,13 @@ private:
         }
         ::takatori::relation::graph_type subgraph {};
         auto original_features = scope_.features();
-        scope_.features().insert(query_scope_feature::expose);
+        scope_.features().insert(name_scope_feature::expose);
         ::takatori::util::finalizer restore_features {
             [&] {
                 scope_.features() = original_features;
             }
         };
-        query_scope parameter_scope { scope_, { query_scope_feature::correlation } };
+        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
@@ -1141,13 +1141,13 @@ public:
         ::takatori::relation::graph_type subgraph {};
 
         auto original_features = scope_.features();
-        scope_.features().insert(query_scope_feature::expose);
+        scope_.features().insert(name_scope_feature::expose);
         ::takatori::util::finalizer restore_features {
             [&] {
                 scope_.features() = original_features;
             }
         };
-        query_scope parameter_scope { scope_, { query_scope_feature::correlation } };
+        name_scope parameter_scope { scope_, { name_scope_feature::correlation } };
         auto query = analyze_query_expression(
                 context_,
                 subgraph,
@@ -1670,7 +1670,7 @@ public:
 
 private:
     analyzer_context& context_;
-    query_scope& scope_;
+    name_scope& scope_;
 
     ::yugawara::binding::factory factory_;
 
@@ -1735,7 +1735,7 @@ bool analyze_scalar_expression_result::saw_aggregate() const noexcept {
 result_type analyze_scalar_expression(
         analyzer_context& context,
         ast::scalar::expression const& expression,
-        query_scope& scope,
+        name_scope& scope,
         value_context const& value_context) {
     engine e { context, scope };
     return e.process(expression, value_context);
