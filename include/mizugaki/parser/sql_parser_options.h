@@ -7,6 +7,9 @@
 
 namespace mizugaki::parser {
 
+/**
+ * @brief represents options of the SQL parser.
+ */
 class sql_parser_options {
 public:
     /// @brief the size type.
@@ -30,8 +33,9 @@ public:
     sql_parser_options();
 
     /**
-     * @brief sets the max number of next token candidates to display on error.
-     * @param count the max number of candidates, or 0 to disable to display
+     * @brief returns the max number of next token candidates to display on error.
+     * @return the max number of candidates
+     * @return 0 if displaying the candidates is disabled
      * @see default_max_expected_candidates
      */
     [[nodiscard]] size_type& max_expected_candidates() noexcept;
@@ -51,8 +55,9 @@ public:
     [[nodiscard]] sql_parser_element_map<size_type> const& element_limits() const noexcept;
 
     /**
-     * @brief sets the limit of the number of nodes in syntax tree.
-     * @param count the limit of the number of nodes in syntax tree, or 0 to disable to limit
+     * @brief returns the limit of the number of nodes in syntax tree.
+     * @return the limit of the number of nodes in syntax tree
+     * @return 0 if the number of nodes is not limited
      * @see default_tree_node_limit
      * @note The number of nodes may be counted slightly larger than the actual one.
      */
@@ -62,8 +67,9 @@ public:
     [[nodiscard]] size_type const& tree_node_limit() const noexcept;
 
     /**
-     * @brief sets the limit of syntax tree depth.
-     * @param depth the limit of syntax tree depth, or 0 to disable to limit
+     * @brief returns the limit of syntax tree depth.
+     * @return the limit of syntax tree depth
+     * @return 0 if the depth is not limited
      * @see default_tree_depth_limit
      * @attention If this is 0, the parser does not limit the depth of syntax tree while parsing,
      *      and destroying an extremely deep tree may exhaust the stack, even if tree_node_limit() is set.
