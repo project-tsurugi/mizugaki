@@ -192,14 +192,18 @@ public:
     [[nodiscard]] result_type process_query( // NOLINT(*-function-cognitive-complexity)
             ast::query::query const& expr,
             query_scope& scope) {
-        optional_ptr<output_port> output {};
-
         // FROM ...
         auto from = process_from_clause(expr.from(), scope);
         if (!from) {
             return {};
         }
-        output = std::move(from);
+        optional_ptr<output_port> output { from.output() };
+        // NOTE: the relations become visible in the query scope only after the whole FROM clause was analyzed.
+        // That is, elements in FROM clause (table subqueries, join conditions, and arguments of APPLY) cannot refer
+        // the relations of their siblings through this scope.
+        for (auto&& relation : from.relations()) {
+            scope.add(std::move(relation));
+        }
 
         // WHERE ...
         if (expr.where()) {
@@ -1753,7 +1757,7 @@ private:
         }
     }
 
-    [[nodiscard]] optional_ptr<output_port> process_from_clause(
+    [[nodiscard]] table_result process_from_clause(
             node_vector<ast::table::expression> const& elements,
             query_scope& scope) {
         if (elements.empty()) {
@@ -1767,8 +1771,7 @@ private:
             if (!context_.resolve(op)) {
                 return {};
             }
-            scope.add({});
-            return op.output();
+            return { op.output(), relation_info {} };
         }
 
         optional_ptr<output_port> output {};
@@ -1794,11 +1797,7 @@ private:
                 output = join.output();
             }
         }
-        // NOTE: the relations become visible in the query scope only after the whole FROM clause was analyzed
-        for (auto&& r : relations) {
-            scope.add(std::move(r));
-        }
-        return output;
+        return { *output, std::move(relations) };
     }
 
     [[nodiscard]] static optional_ptr<ast::scalar::value_constructor const> as_row_value_constructor(
