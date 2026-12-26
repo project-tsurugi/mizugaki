@@ -1,6 +1,8 @@
 #include <mizugaki/analyzer/details/analyze_query_expression.h>
 
+#include <algorithm>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 #include <tsl/hopscotch_set.h>
@@ -15,6 +17,7 @@
 #include <takatori/scalar/cast.h>
 #include <takatori/scalar/coalesce.h>
 #include <takatori/scalar/compare.h>
+#include <takatori/scalar/walk.h>
 
 #include <takatori/relation/scan.h>
 #include <takatori/relation/values.h>
@@ -37,6 +40,9 @@
 #include <yugawara/binding/factory.h>
 
 #include <yugawara/extension/relation/subquery.h>
+#include <yugawara/extension/scalar/exists.h>
+#include <yugawara/extension/scalar/quantified_compare.h>
+#include <yugawara/extension/scalar/subquery.h>
 
 #include <mizugaki/ast/scalar/value_constructor.h>
 #include <mizugaki/ast/scalar/variable_reference.h>
@@ -146,6 +152,108 @@ private:
  * @attention never pass the received one to operands, or it would be applied only to the operand.
  */
 using enclosing_ordering = optional_ptr<ast::query::ordered_expression const>;
+
+/**
+ * @brief checks whether expressions are determined only by the result columns of SELECT DISTINCT.
+ * @details Each result row of SELECT DISTINCT may come from two or more rows. If an expression is
+ *      determined only by the result columns, it always has the same value for all of the original rows.
+ */
+class distinct_expression_checker {
+public:
+    /**
+     * @brief creates a new instance.
+     * @param columns the result columns, which are the target of `DISTINCT`
+     * @param select_columns the operator which computes the result columns (i.e., the input of `DISTINCT`)
+     */
+    explicit distinct_expression_checker(
+            relation_info const& columns,
+            trelation::project const& select_columns) :
+        select_columns_ { select_columns }
+    {
+        for (auto&& column : columns.columns()) {
+            variables_.emplace(column.variable());
+        }
+        for (auto&& column : select_columns.columns()) {
+            // NOTE: the original variable has the same value as the result column
+            if (column.value().kind() == tscalar::variable_reference::tag) {
+                variables_.emplace(unsafe_downcast<tscalar::variable_reference>(column.value()).variable());
+            }
+        }
+    }
+
+    /**
+     * @brief checks the expression.
+     * @param expr the target expression
+     * @return true if the expression is determined only by the result columns
+     * @return false otherwise
+     */
+    [[nodiscard]] bool check(tscalar::expression const& expr) {
+        determined_ = true;
+        tscalar::walk(*this, expr);
+        return determined_;
+    }
+
+    bool operator()(tscalar::expression const& expr) {
+        // NOTE: don't look into the expressions which are the same as the result columns
+        return determined_ && !is_selected(expr);
+    }
+
+    void operator()(tscalar::variable_reference const& expr) {
+        accept(expr.variable());
+    }
+
+    void operator()(tscalar::extension const& expr) {
+        using namespace ::yugawara::extension::scalar;
+        if (!determined_ || is_selected(expr)) {
+            return;
+        }
+        switch (expr.extension_id()) {
+            case subquery::extension_tag:
+                accept_parameters(unsafe_downcast<subquery>(expr).parameters());
+                break;
+            case exists::extension_tag:
+                accept_parameters(unsafe_downcast<exists>(expr).parameters());
+                break;
+            case quantified_compare::extension_tag: {
+                auto&& compare = unsafe_downcast<quantified_compare>(expr);
+                accept_parameters(compare.parameters());
+                tscalar::walk(*this, compare.left());
+                break;
+            }
+            default:
+                // NOTE: includes set functions, whose results depend on individual groups
+                determined_ = false;
+                break;
+        }
+    }
+
+private:
+    trelation::project const& select_columns_;
+    ::tsl::hopscotch_set<tdescriptor::variable> variables_ {};
+    bool determined_ { true };
+
+    [[nodiscard]] bool is_selected(tscalar::expression const& expr) const {
+        return std::any_of(
+                select_columns_.columns().begin(),
+                select_columns_.columns().end(),
+                [&](auto&& column) { return column.value() == expr; });
+    }
+
+    void accept(tdescriptor::variable const& variable) {
+        // NOTE: the other variables (e.g. query parameters) are constant in the query
+        if (::yugawara::binding::kind_of(variable) == ::yugawara::binding::variable_info_kind::stream_variable
+                && !variables_.contains(variable)) {
+            determined_ = false;
+        }
+    }
+
+    template<class Parameters>
+    void accept_parameters(Parameters const& parameters) {
+        for (auto&& parameter : parameters) {
+            accept(parameter.source());
+        }
+    }
+};
 
 class engine {
 public:
@@ -308,6 +416,10 @@ public:
             auto named_columns = collect_named_columns(info, explicit_names);
             name_scope result_scope { scope.query(), scope };
             result_scope.add_reference(named_columns);
+            std::optional<distinct_expression_checker> distinct_checker {};
+            if (expr.quantifier() == ast::query::set_quantifier::distinct) {
+                distinct_checker.emplace(info, *select_columns);
+            }
             auto ordering = process_ordering(
                     *enclosing,
                     *output,
@@ -319,6 +431,13 @@ public:
                                 context_,
                                 key,
                                 is_plain_name(key) ? result_scope : scope);
+                        if (result && distinct_checker) {
+                            result = process_distinct_sort_key(
+                                    key,
+                                    std::move(result),
+                                    *distinct_checker,
+                                    *select_columns);
+                        }
                         if (result && result.saw_aggregate()) {
                             set_functions.activate();
                         }
@@ -409,6 +528,41 @@ public:
             ++index;
         }
         return result;
+    }
+
+    /**
+     * @brief checks a sort key of SELECT DISTINCT, and replaces it with the result column if possible.
+     * @param source the source expression of the sort key
+     * @param key the sort key
+     * @param checker the checker for the result columns
+     * @param select_columns the operator which computes the result columns
+     * @return the sort key
+     * @return empty if the sort key is not determined only by the result columns
+     */
+    [[nodiscard]] analyze_scalar_expression_result process_distinct_sort_key(
+            ast::scalar::expression const& source,
+            analyze_scalar_expression_result key,
+            distinct_expression_checker& checker,
+            trelation::project const& select_columns) {
+        // NOTE: refer to the result column if it is the same expression, instead of computing it again.
+        //       Literals are out of the target, because they are not allowed as sort keys.
+        if (key.value().kind() != tscalar::variable_reference::tag && key.value().kind() != tscalar::immediate::tag) {
+            for (auto&& column : select_columns.columns()) {
+                if (column.value() == key.value()) {
+                    context_.clear_expression_resolution(key.release());
+                    return { context_.create<tscalar::variable_reference>(source.region(), column.variable()), false };
+                }
+            }
+        }
+        if (checker.check(key.value())) {
+            return key;
+        }
+        context_.report(
+                sql_analyzer_code::invalid_aggregation_column,
+                "sort keys of SELECT DISTINCT must be determined only by the selected columns",
+                source.region());
+        context_.clear_expression_resolution(key.release());
+        return {};
     }
 
     [[nodiscard]] result_type operator()(

@@ -24,9 +24,12 @@
 
 #include <mizugaki/ast/scalar/binary_expression.h>
 #include <mizugaki/ast/scalar/builtin_set_function_invocation.h>
+#include <mizugaki/ast/scalar/comparison_predicate.h>
+#include <mizugaki/ast/scalar/subquery.h>
 #include <mizugaki/ast/scalar/value_constructor.h>
 
 #include <mizugaki/ast/query/binary_expression.h>
+#include <mizugaki/ast/query/grouping_column.h>
 #include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/select_asterisk.h>
@@ -57,6 +60,28 @@ protected:
                 {
                         ast::table::table_reference { id(table) },
                 },
+        };
+    }
+
+    // SELECT v FROM other WHERE v = <operand>
+    static ast::query::query select_v_where(ast::name::name&& operand) {
+        return ast::query::query {
+                { ast::query::select_column { vref(id("v")) } },
+                { ast::table::table_reference { id("other") } },
+                ast::scalar::comparison_predicate {
+                        vref(id("v")),
+                        ast::scalar::comparison_operator::equals,
+                        vref(std::move(operand)),
+                },
+        };
+    }
+
+    // <left> || <right>
+    static ast::scalar::binary_expression concat(ast::scalar::expression&& left, ast::scalar::expression&& right) {
+        return ast::scalar::binary_expression {
+                std::move(left),
+                ast::scalar::binary_operator::concatenation,
+                std::move(right),
         };
     }
 
@@ -478,6 +503,116 @@ TEST_F(analyze_query_expression_ordered_test, invalid_name_alias_in_expression) 
                             vref(id("q")),
                             ast::scalar::binary_operator::concatenation,
                             vref(id("q")),
+                    },
+            },
+    });
+}
+
+TEST_F(analyze_query_expression_ordered_test, distinct) {
+    install_table("testing");
+    install_table("other");
+    // SELECT DISTINCT v, v || w AS q FROM testing ORDER BY <key>
+    auto create = [](ast::scalar::expression&& key) {
+        return ast::query::ordered_expression {
+                ast::query::query {
+                        ast::query::set_quantifier::distinct,
+                        {
+                                ast::query::select_column { vref(id("v")) },
+                                ast::query::select_column { concat(vref(id("v")), vref(id("w"))), id("q") },
+                        },
+                        { ast::table::table_reference { id("testing") } },
+                },
+                { std::move(key) },
+        };
+    };
+    // the result columns, and expressions only of them
+    for (auto&& expr : {
+            create(vref(id("v"))),
+            create(vref(id("q"))),
+            create(vref(ast::name::qualified { id("testing"), id("v") })),
+            create(concat(vref(id("v")), vref(id("v")))),
+            create(concat(vref(id("v")), literal(string("'x'")))),
+            create(concat(concat(vref(id("v")), vref(id("w"))), vref(id("v")))),
+            create(ast::scalar::subquery { select_v_where(ast::name::qualified { id("testing"), id("v") }) }),
+    }) {
+        trelation::graph_type graph {};
+        auto r = analyze_query_expression(context(), graph, expr, main_scope_, {});
+        EXPECT_TRUE(r) << expr << diagnostics();
+        expect_no_error();
+        clear_error();
+    }
+    // w is not in the result columns
+    invalid(sql_analyzer_code::invalid_aggregation_column, create(vref(id("w"))));
+    invalid(sql_analyzer_code::invalid_aggregation_column, create(concat(vref(id("w")), vref(id("v")))));
+    invalid(sql_analyzer_code::invalid_aggregation_column, create(
+            ast::scalar::subquery { select_v_where(ast::name::qualified { id("testing"), id("w") }) }));
+}
+
+TEST_F(analyze_query_expression_ordered_test, distinct_same_expression) {
+    install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT DISTINCT v || w FROM testing ORDER BY v || w: refers to the result column
+    auto r = analyze_query_expression(
+            context(),
+            graph,
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            ast::query::set_quantifier::distinct,
+                            { ast::query::select_column { concat(vref(id("v")), vref(id("w"))) } },
+                            { ast::table::table_reference { id("testing") } },
+                    },
+                    { concat(vref(id("v")), vref(id("w"))) },
+            },
+            main_scope_,
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+
+    auto&& limit = downcast<trelation::intermediate::limit>(r.output().owner());
+    auto&& prepare = *find_prev<trelation::project>(limit);
+    ASSERT_EQ(prepare.columns().size(), 1);
+    EXPECT_EQ(prepare.columns()[0].value(), vref(r.relation().columns()[0].variable()));
+}
+
+TEST_F(analyze_query_expression_ordered_test, invalid_distinct_literal) {
+    install_table("testing");
+    // SELECT DISTINCT 1 FROM testing ORDER BY 1: the same as without DISTINCT
+    invalid(sql_analyzer_code::unsupported_feature, ast::query::ordered_expression {
+            ast::query::query {
+                    ast::query::set_quantifier::distinct,
+                    { ast::query::select_column { literal(number("1")) } },
+                    { ast::table::table_reference { id("testing") } },
+            },
+            { literal(number("1")) },
+    });
+}
+
+TEST_F(analyze_query_expression_ordered_test, invalid_distinct_set_function) {
+    install_table("testing");
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 1,
+            "count",
+            ttype::int8 {},
+            {},
+            true,
+    });
+    // SELECT DISTINCT v FROM testing GROUP BY v, w ORDER BY COUNT(*)
+    invalid(sql_analyzer_code::invalid_aggregation_column, ast::query::ordered_expression {
+            ast::query::query {
+                    ast::query::set_quantifier::distinct,
+                    { ast::query::select_column { vref(id("v")) } },
+                    { ast::table::table_reference { id("testing") } },
+                    {},
+                    ast::query::group_by_clause {
+                            ast::query::grouping_column { id("v") },
+                            ast::query::grouping_column { id("w") },
+                    },
+            },
+            {
+                    ast::scalar::builtin_set_function_invocation {
+                            ast::scalar::builtin_set_function_kind::count,
+                            {},
+                            {},
                     },
             },
     });
