@@ -25,6 +25,7 @@
 
 #include <mizugaki/ast/table/table_reference.h>
 
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/select_asterisk.h>
 #include <mizugaki/ast/query/select_column.h>
@@ -744,18 +745,17 @@ TEST_F(analyze_query_expression_select_test, order_by) {
     auto r = analyze_query_expression(
             context(),
             graph,
-            ast::query::query {
-                    {
-                            ast::query::select_column { vref(id("v")) },
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column { vref(id("v")) },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    {},
-                    {},
                     {
                             {
                                     vref(id("w")),
@@ -817,18 +817,17 @@ TEST_F(analyze_query_expression_select_test, order_by_multiple_columns) {
     auto r = analyze_query_expression(
             context(),
             graph,
-            ast::query::query {
-                    {
-                            ast::query::select_column { vref(id("v")) },
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column { vref(id("v")) },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    {},
-                    {},
                     {
                             {
                                     vref(id("w")),
@@ -911,18 +910,17 @@ TEST_F(analyze_query_expression_select_test, order_by_expression) {
     auto r = analyze_query_expression(
             context(),
             graph,
-            ast::query::query {
-                    {
-                            ast::query::select_column { vref(id("v")) },
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column { vref(id("v")) },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    {},
-                    {},
                     {
                             {
                                     ast::scalar::binary_expression {
@@ -986,18 +984,17 @@ TEST_F(analyze_query_expression_select_test, order_by_expression) {
 
 TEST_F(analyze_query_expression_select_test, order_by_literal) {
     auto table = install_table("testing");
-    invalid(sql_analyzer_code::unsupported_feature, ast::query::query {
-            {
-                    ast::query::select_column { vref(id("v")) },
+    invalid(sql_analyzer_code::unsupported_feature, ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_column { vref(id("v")) },
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
             },
-            {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            {},
-            {},
             {
                     {
                             literal(number("1")),
@@ -1008,18 +1005,17 @@ TEST_F(analyze_query_expression_select_test, order_by_literal) {
 
 TEST_F(analyze_query_expression_select_test, order_by_null_location) {
     auto table = install_table("testing");
-    invalid(sql_analyzer_code::unsupported_feature, ast::query::query {
-            {
-                    ast::query::select_column { vref(id("v")) },
+    invalid(sql_analyzer_code::unsupported_feature, ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_column { vref(id("v")) },
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
             },
-            {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            {},
-            {},
             {
                     {
                             vref(id("v")),
@@ -1038,18 +1034,17 @@ TEST_F(analyze_query_expression_select_test, limit) {
     auto r = analyze_query_expression(
             context(),
             graph,
-            ast::query::query {
-                    {
-                            ast::query::select_column { vref(id("v")) },
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column { vref(id("v")) },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    {},
-                    {},
                     {},
                     {
                             literal(number("10")),
@@ -1100,18 +1095,17 @@ TEST_F(analyze_query_expression_select_test, order_by_limit) {
     auto r = analyze_query_expression(
             context(),
             graph,
-            ast::query::query {
-                    {
-                            ast::query::select_column { vref(id("v")) },
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column { vref(id("v")) },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    {},
-                    {},
                     {
                             {
                                     vref(id("w")),
@@ -1277,18 +1271,17 @@ TEST_F(analyze_query_expression_select_test, invalid_having_predicate) {
 
 TEST_F(analyze_query_expression_select_test, invalid_order_by_column) {
     auto table = install_table("testing");
-    invalid(sql_analyzer_code::variable_not_found, ast::query::query {
-            {
-                    ast::query::select_asterisk {},
+    invalid(sql_analyzer_code::variable_not_found, ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_asterisk {},
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
             },
-            {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            {},
-            {},
             {
                     {
                             vref(id("MISSING")),
@@ -1299,18 +1292,17 @@ TEST_F(analyze_query_expression_select_test, invalid_order_by_column) {
 
 TEST_F(analyze_query_expression_select_test, invalid_limit_expression) {
     auto table = install_table("testing");
-    invalid(sql_analyzer_code::variable_not_found, ast::query::query {
-            {
-                    ast::query::select_asterisk {},
+    invalid(sql_analyzer_code::variable_not_found, ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_asterisk {},
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
             },
-            {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            {},
-            {},
             {},
             {
                     vref(id("MISSING")),
@@ -1320,18 +1312,17 @@ TEST_F(analyze_query_expression_select_test, invalid_limit_expression) {
 
 TEST_F(analyze_query_expression_select_test, invalid_limit_value_string) {
     auto table = install_table("testing");
-    invalid(ast::query::query {
-            {
-                    ast::query::select_asterisk {},
+    invalid(ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_asterisk {},
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
             },
-            {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            {},
-            {},
             {},
             {
                     literal(string("''")),
@@ -1341,18 +1332,17 @@ TEST_F(analyze_query_expression_select_test, invalid_limit_value_string) {
 
 TEST_F(analyze_query_expression_select_test, invalid_limit_not_constant) {
     auto table = install_table("testing");
-    invalid(ast::query::query {
-            {
-                    ast::query::select_asterisk {},
+    invalid(ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_asterisk {},
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
             },
-            {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            {},
-            {},
             {},
             {
                     vref(id("k")),

@@ -11,6 +11,7 @@
 #include <yugawara/storage/index.h>
 #include <yugawara/storage/column.h>
 
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/select_column.h>
 #include <mizugaki/ast/query/table_reference.h>
@@ -98,18 +99,17 @@ TEST_F(analyze_statement_select_test, simple) {
 TEST_F(analyze_statement_select_test, order_by) {
     install_table("testing");
     auto r = analyze_statement(context(), ast::statement::select_statement {
-            ast::query::query {
-                    {
-                            ast::query::select_column { vref(id("v")) },
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column { vref(id("v")) },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    {},
-                    {},
                     {
                             {
                                     vref(id("w")),

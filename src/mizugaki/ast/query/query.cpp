@@ -21,8 +21,6 @@ query::query(
         std::unique_ptr<scalar::expression> where,
         std::optional<group_by_clause> group_by,
         std::unique_ptr<scalar::expression> having,
-        std::vector<common::sort_element> order_by,
-        std::unique_ptr<scalar::expression> limit,
         region_type region) noexcept :
     super { region },
     quantifier_ { quantifier },
@@ -30,9 +28,7 @@ query::query(
     from_ { std::move(from) },
     where_ { std::move(where) },
     group_by_ { std::move(group_by) },
-    having_ { std::move(having) },
-    order_by_ { std::move(order_by) },
-    limit_ { std::move(limit) }
+    having_ { std::move(having) }
 {}
 
 query::query(
@@ -41,8 +37,6 @@ query::query(
         rvalue_ptr<scalar::expression> where,
         std::optional<group_by_clause> group_by,
         rvalue_ptr<scalar::expression> having,
-        std::initializer_list<common::sort_element> order_by,
-        rvalue_ptr<scalar::expression> limit,
         element::region_type region) :
     query {
             std::nullopt,
@@ -51,8 +45,6 @@ query::query(
             clone_unique(where),
             std::move(group_by),
             clone_unique(having),
-            decltype(order_by_) { order_by },
-            clone_unique(limit),
             region,
     }
 {}
@@ -64,8 +56,6 @@ query::query(
         rvalue_ptr<scalar::expression> where,
         std::optional<group_by_clause> group_by,
         rvalue_ptr<scalar::expression> having,
-        std::initializer_list<common::sort_element> order_by,
-        rvalue_ptr<scalar::expression> limit,
         element::region_type region) :
     query {
             quantifier,
@@ -74,8 +64,6 @@ query::query(
             clone_unique(where),
             std::move(group_by),
             clone_unique(having),
-            decltype(order_by_) { order_by },
-            clone_unique(limit),
             region,
     }
 {}
@@ -88,8 +76,6 @@ query::query(::takatori::util::clone_tag_t, query const& other) :
             clone_unique(other.where_),
             clone_optional(other.group_by_),
             clone_unique(other.having_),
-            clone_vector(other.order_by_),
-            clone_unique(other.limit_),
             other.region(),
     }
 {}
@@ -102,8 +88,6 @@ query::query(::takatori::util::clone_tag_t, query&& other) :
             clone_unique(std::move(other.where_)),
             clone_optional(std::move(other.group_by_)),
             clone_unique(std::move(other.having_)),
-            clone_vector(std::move(other.order_by_)),
-            clone_unique(std::move(other.limit_)),
             other.region(),
     }
 {}
@@ -160,22 +144,6 @@ std::unique_ptr<scalar::expression> const& query::having() const noexcept {
     return having_;
 }
 
-std::vector<common::sort_element>& query::order_by() noexcept {
-    return order_by_;
-}
-
-std::vector<common::sort_element> const& query::order_by() const noexcept {
-    return order_by_;
-}
-
-std::unique_ptr<scalar::expression>& query::limit() noexcept {
-    return limit_;
-}
-
-std::unique_ptr<scalar::expression> const& query::limit() const noexcept {
-    return limit_;
-}
-
 std::optional<query::quantifier_type>& query::quantifier() noexcept {
     return quantifier_;
 }
@@ -193,8 +161,6 @@ bool operator==(query const& a, query const& b) noexcept {
             && eq(a.where_, b.where_)
             && eq(a.group_by_, b.group_by_)
             && eq(a.having_, b.having_)
-            && eq(a.order_by_, b.order_by_)
-            && eq(a.limit_, b.limit_)
             && eq(a.quantifier_, b.quantifier_);
 }
 
@@ -217,8 +183,6 @@ void query::serialize(takatori::serializer::object_acceptor& acceptor) const {
     property(acceptor, "where"sv, where_);
     property(acceptor, "group_by"sv, group_by_);
     property(acceptor, "having"sv, having_);
-    property(acceptor, "order_by"sv, order_by_);
-    property(acceptor, "limit"sv, limit_);
     region_property(acceptor, *this);
 }
 

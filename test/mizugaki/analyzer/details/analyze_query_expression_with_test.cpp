@@ -18,6 +18,7 @@
 #include <mizugaki/ast/table/table_reference.h>
 
 #include <mizugaki/ast/query/binary_expression.h>
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/select_column.h>
 #include <mizugaki/ast/query/table_reference.h>
@@ -156,18 +157,17 @@ TEST_F(analyze_query_expression_with_test, order_by) {
                         },
                     },
                 },
-                ast::query::query {
-                        {
-                                ast::query::select_column { vref(id("v")) },
+                ast::query::ordered_expression {
+                        ast::query::query {
+                                {
+                                        ast::query::select_column { vref(id("v")) },
+                                },
+                                {
+                                        ast::table::table_reference {
+                                                id("testing"),
+                                        }
+                                },
                         },
-                        {
-                                ast::table::table_reference {
-                                        id("testing"),
-                                }
-                        },
-                        {},
-                        {},
-                        {},
                         {
                                 {
                                         vref(id("w")),

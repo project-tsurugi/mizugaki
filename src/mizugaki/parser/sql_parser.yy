@@ -2663,8 +2663,6 @@ query_primary_part
                     $w,
                     $g,
                     $h,
-                    driver.element_vector<ast::common::sort_element>(), // order_by
-                    nullptr, // limit
                     @$);
         }
     | SELECT
@@ -2678,8 +2676,6 @@ query_primary_part
                     nullptr, // where
                     std::nullopt, // group_by
                     nullptr, // having
-                    driver.element_vector<ast::common::sort_element>(), // order_by
-                    nullptr, // limit
                     @$);
         }
     | TABLE table_name[n]

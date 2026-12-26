@@ -26,6 +26,7 @@
 #include <mizugaki/ast/scalar/in_predicate.h>
 #include <mizugaki/ast/scalar/value_constructor.h>
 
+#include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
 #include <mizugaki/ast/query/table_value_constructor.h>
 #include <mizugaki/ast/query/select_column.h>
@@ -1508,22 +1509,23 @@ TEST_F(analyze_query_expression_aggregate_test, group_by_order_by) {
             context(),
             graph,
             // SELECT v FROM testing GROUP BY v ORDER BY COUNT(*)
-            ast::query::query {
-                    {
-                            ast::query::select_column {
-                                    vref(id("v")),
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            {
+                                    ast::query::select_column {
+                                            vref(id("v")),
+                                    },
+                            },
+                            {
+                                    ast::table::table_reference {
+                                            id("testing"),
+                                    }
+                            },
+                            {},
+                            ast::query::group_by_clause {
+                                    ast::query::grouping_column { id("v") },
                             },
                     },
-                    {
-                            ast::table::table_reference {
-                                    id("testing"),
-                            }
-                    },
-                    {},
-                    ast::query::group_by_clause {
-                            ast::query::grouping_column { id("v") },
-                    },
-                    {},
                     {
                             ast::scalar::builtin_set_function_invocation {
                                     ast::scalar::builtin_set_function_kind::count,
@@ -2074,25 +2076,26 @@ TEST_F(analyze_query_expression_aggregate_test, having_invalid_column) {
 
 TEST_F(analyze_query_expression_aggregate_test, order_by_invalid_column) {
     auto table = install_table("testing");
-    invalid(sql_analyzer_code::invalid_aggregation_column, ast::query::query {
-            {
-                    ast::query::select_column {
-                            vref(id("v")),
+    invalid(sql_analyzer_code::invalid_aggregation_column, ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_column {
+                                    vref(id("v")),
+                            },
+                    },
+                    {
+                            ast::table::table_reference {
+                                    id("testing"),
+                            }
+                    },
+                    {},
+                    ast::query::group_by_clause {
+                            ast::query::grouping_column { id("v") },
                     },
             },
             {
-                    ast::table::table_reference {
-                            id("testing"),
-                    }
-            },
-            {},
-            ast::query::group_by_clause {
-                    ast::query::grouping_column { id("v") },
-            },
-            {},
-            {
                     vref(id("k")),
-            }
+            },
     });
 }
 

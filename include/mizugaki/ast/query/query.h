@@ -15,7 +15,6 @@
 #include "expression.h"
 #include "select_element.h"
 #include "group_by_clause.h"
-#include "mizugaki/ast/common/sort_element.h"
 
 namespace mizugaki::ast::query {
 
@@ -44,8 +43,6 @@ public:
      * @param where the where clause
      * @param group_by the group by clause
      * @param having the having clause
-     * @param order_by the order by clause
-     * @param limit the limit clause
      * @param region the node region
      */
     explicit query(
@@ -55,8 +52,6 @@ public:
             std::unique_ptr<scalar::expression> where = {},
             std::optional<group_by_clause> group_by = {},
             std::unique_ptr<scalar::expression> having = {},
-            std::vector<common::sort_element> order_by = {},
-            std::unique_ptr<scalar::expression> limit = {},
             region_type region = {}) noexcept;
 
     /**
@@ -66,8 +61,6 @@ public:
      * @param where the where clause
      * @param group_by the group by clause
      * @param having the having clause
-     * @param order_by the order by clause
-     * @param limit the limit clause
      * @param region the node region
      * @attention this may take copy of elements
      */
@@ -77,8 +70,6 @@ public:
             ::takatori::util::rvalue_ptr<scalar::expression> where = {},
             std::optional<group_by_clause> group_by = {},
             ::takatori::util::rvalue_ptr<scalar::expression> having = {},
-            std::initializer_list<common::sort_element> order_by = {},
-            ::takatori::util::rvalue_ptr<scalar::expression> limit = {},
             region_type region = {});
 
     /**
@@ -89,8 +80,6 @@ public:
      * @param where the where clause
      * @param group_by the group by clause
      * @param having the having clause
-     * @param order_by the order by clause
-     * @param limit the limit clause
      * @param region the node region
      * @attention this may take copy of elements
      */
@@ -101,8 +90,6 @@ public:
             ::takatori::util::rvalue_ptr<scalar::expression> where = {},
             std::optional<group_by_clause> group_by = {},
             ::takatori::util::rvalue_ptr<scalar::expression> having = {},
-            std::initializer_list<common::sort_element> order_by = {},
-            ::takatori::util::rvalue_ptr<scalar::expression> limit = {},
             region_type region = {});
 
     /**
@@ -176,28 +163,6 @@ public:
     [[nodiscard]] std::unique_ptr<scalar::expression> const& having() const noexcept;
 
     /**
-     * @brief returns the `ORDER BY` clause.
-     * @return the `ORDER BY` clause
-     * @return empty if it is not declared
-     * @note `14.1 <declare cursor>` - `<order by clause>`
-     */
-    [[nodiscard]] std::vector<common::sort_element>& order_by() noexcept;
-
-    /// @copydoc order_by()
-    [[nodiscard]] std::vector<common::sort_element> const& order_by() const noexcept;
-
-    /**
-     * @brief returns the `LIMIT` clause.
-     * @return the `LIMIT` clause
-     * @return empty if it is not declared
-     * @note this is a common extension for SQL.
-     */
-    [[nodiscard]] std::unique_ptr<scalar::expression>& limit() noexcept;
-
-    /// @copydoc limit()
-    [[nodiscard]] std::unique_ptr<scalar::expression> const& limit() const noexcept;
-
-    /**
      * @brief returns the set quantifier.
      * @return the set quantifier
      * @return empty if it is not declared
@@ -236,8 +201,6 @@ private:
     std::unique_ptr<scalar::expression> where_;
     std::optional<group_by_clause> group_by_;
     std::unique_ptr<scalar::expression> having_;
-    std::vector<common::sort_element> order_by_;
-    std::unique_ptr<scalar::expression> limit_;
 };
 
 /**

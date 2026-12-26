@@ -301,25 +301,25 @@ public:
         }
 
         // ORDER BY ... LIMIT ...
-        // NOTE: if this query also has its own ones, the enclosing ones must be applied after them
-        bool const use_enclosing = enclosing && expr.order_by().empty() && !expr.limit();
-        auto ordering = process_ordering(
-                use_enclosing ? enclosing->order_by() : expr.order_by(),
-                use_enclosing ? enclosing->fetch_first() : expr.limit(),
-                *output,
-                scope,
-                [&](ast::scalar::expression const& key) {
-                    auto result = analyze_scalar_expression(context_, key, scope);
-                    if (result && result.saw_aggregate()) {
-                        set_functions.activate();
-                    }
-                    return result;
-                });
-        if (!ordering.output) {
-            return {};
+        optional_ptr<trelation::project> sort_columns {};
+        if (enclosing) {
+            auto ordering = process_ordering(
+                    *enclosing,
+                    *output,
+                    scope,
+                    [&](ast::scalar::expression const& key) {
+                        auto result = analyze_scalar_expression(context_, key, scope);
+                        if (result && result.saw_aggregate()) {
+                            set_functions.activate();
+                        }
+                        return result;
+                    });
+            if (!ordering.output) {
+                return {};
+            }
+            output = ordering.output;
+            sort_columns = ordering.sort_columns;
         }
-        output = ordering.output;
-        optional_ptr<trelation::project> sort_columns { ordering.sort_columns };
 
         if (set_functions.active()) {
             if (auto project = select_columns) {
@@ -360,7 +360,7 @@ public:
         }
         // NOTE: the result is explicitly ordered only if ORDER BY is explicitly specified for this query
         result_type result { *output, std::move(info), static_cast<bool>(sort_columns) };
-        result.ordering_processed() = use_enclosing;
+        result.ordering_processed() = static_cast<bool>(enclosing);
         return result;
     }
 
@@ -383,8 +383,7 @@ public:
         name_scope scope { parent.query(), parent };
         scope.add_reference(body.relation());
         auto ordering = process_ordering(
-                expr.order_by(),
-                expr.fetch_first(),
+                expr,
                 body.output(),
                 scope,
                 [&](ast::scalar::expression const& key) -> analyze_scalar_expression_result {
@@ -420,24 +419,21 @@ public:
 
     /**
      * @brief adds operators for ORDER BY and LIMIT.
-     * @details This just returns the input if neither of them is specified.
-     * @param order_by the elements of ORDER BY, or empty if it is not specified
-     * @param limit the operand of LIMIT, or empty if it is not specified
+     * @param expr the expression which has ORDER BY and LIMIT (its body is not used)
      * @param input the output port of the relation to order
-     * @param limit_scope the scope to analyze the operand of LIMIT
+     * @param fetch_first_scope the scope to analyze the operand of LIMIT
      * @param analyze_key the function to analyze the individual sort keys
      * @return the result
      */
     template<class AnalyzeKey>
     [[nodiscard]] ordering_result process_ordering( // NOLINT(*-function-cognitive-complexity)
-            std::vector<ast::common::sort_element> const& order_by,
-            std::unique_ptr<ast::scalar::expression> const& limit,
+            ast::query::ordered_expression const& expr,
             output_port& input,
-            name_scope const& limit_scope,
+            name_scope const& fetch_first_scope,
             AnalyzeKey const& analyze_key) {
         ordering_result result { input };
         optional_ptr<trelation::intermediate::limit> sort_limit {};
-        if (!order_by.empty()) {
+        if (auto&& order_by = expr.order_by(); !order_by.empty()) {
             auto sort_keys = create_vector<trelation::intermediate::limit::sort_key>(order_by.size());
             auto&& project = graph_.emplace<trelation::project>(std::vector<trelation::project::column> {});
             project.columns().reserve(order_by.size());
@@ -497,8 +493,8 @@ public:
         }
 
         // LIMIT
-        if (limit) {
-            auto nrows_expr = analyze_scalar_expression(context_, *limit, limit_scope);
+        if (auto&& fetch_first = expr.fetch_first()) {
+            auto nrows_expr = analyze_scalar_expression(context_, *fetch_first, fetch_first_scope);
             if (!nrows_expr) {
                 return {};
             }
@@ -513,7 +509,7 @@ public:
                 // FIXME: update region
             } else {
                 auto&& slice = graph_.insert(context_.create<trelation::intermediate::limit>(
-                        limit->region(),
+                        fetch_first->region(),
                         create_vector<tdescriptor::variable>(),
                         create_vector<trelation::intermediate::limit::sort_key>(),
                         trelation::intermediate::limit::row_slice_type { {}, *nrows }));

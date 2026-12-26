@@ -316,11 +316,6 @@ public:
             accept(child_height, clause->elements(), depth);
         }
         accept(child_height, element.having(), depth);
-        for (auto&& clause : element.order_by()) {
-            accept(child_height, clause.key(), depth);
-            accept(child_height, clause.collation(), depth);
-        }
-        accept(child_height, element.limit(), depth);
         return child_height + 1;
     }
 
