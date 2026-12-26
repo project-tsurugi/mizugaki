@@ -33,6 +33,7 @@ endfunction (add_analyzer_test_executable)
 
 # AST
 add_test_executable(mizugaki/ast/node_region_test.cpp)
+add_test_executable(mizugaki/ast/compare_test.cpp)
 add_test_executable(mizugaki/ast/literal_dispatch_test.cpp)
 add_test_executable(mizugaki/ast/name_dispatch_test.cpp)
 add_test_executable(mizugaki/ast/type_dispatch_test.cpp)

@@ -40,7 +40,7 @@ privilege_action::action_kind_type const& privilege_action::action_kind() const 
 
 bool operator==(privilege_action const& a, privilege_action const& b) noexcept {
     if (std::addressof(a) == std::addressof(b)) {
-        return false;
+        return true;
     }
     return eq(*a.action_kind_, *b.action_kind_);
 }

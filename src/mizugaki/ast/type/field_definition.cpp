@@ -77,7 +77,7 @@ std::unique_ptr<name::name> const& field_definition::collation() const noexcept 
 
 bool operator==(field_definition const& a, field_definition const& b) noexcept {
     if (std::addressof(a) == std::addressof(b)) {
-        return false;
+        return true;
     }
     return eq(*a.name_, *b.name_)
         && eq(*a.type_, *b.type_)

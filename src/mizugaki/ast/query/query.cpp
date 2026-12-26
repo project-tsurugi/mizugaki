@@ -186,7 +186,7 @@ std::optional<query::quantifier_type> const& query::quantifier() const noexcept 
 
 bool operator==(query const& a, query const& b) noexcept {
     if (std::addressof(a) == std::addressof(b)) {
-        return false;
+        return true;
     }
     return eq(a.elements_, b.elements_)
             && eq(a.from_, b.from_)
