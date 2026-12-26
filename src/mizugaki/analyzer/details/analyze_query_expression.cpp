@@ -149,14 +149,14 @@ public:
 
     [[nodiscard]] result_type process(
             ast::query::expression const& expression,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const& value_context) {
         return dispatch(expression, parent, value_context);
     }
 
     [[nodiscard]] result_type operator()(
             ast::query::expression const& expr,
-            name_scope&,
+            name_scope const&,
             row_value_context const&) {
         context_.report(
                 sql_analyzer_code::unsupported_feature,
@@ -170,7 +170,7 @@ public:
 
     [[nodiscard]] result_type operator()( // NOLINT(*-function-cognitive-complexity)
             ast::query::query const& expr,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const&) {
         name_scope scope { parent.query(), parent };
 
@@ -447,14 +447,14 @@ public:
 
     [[nodiscard]] result_type operator()(
             ast::query::table_reference const& expr,
-            name_scope& scope,
+            name_scope const& scope,
             row_value_context const&) {
         return process_relation_reference(*expr.name(), scope);
     }
 
     [[nodiscard]] result_type operator()(
             ast::query::table_value_constructor const& expr,
-            name_scope& scope,
+            name_scope const& scope,
             row_value_context const& val) {
         // compute row values only which is a row value constructor
         auto rows = create_vector<trelation::values::row>(expr.elements().size());
@@ -532,7 +532,7 @@ public:
 
     [[nodiscard]] result_type operator()(
             ast::query::binary_expression const& expr,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const& val) {
         using kind = ast::query::binary_operator;
         switch (*expr.operator_kind()) {
@@ -561,7 +561,7 @@ public:
 
     [[nodiscard]] result_type process_union(
             ast::query::binary_expression const& expr,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const& val) {
         if (expr.corresponding()) {
             context_.report(
@@ -631,7 +631,7 @@ public:
     template<class T>
     [[nodiscard]] result_type process_except_intersect(
             ast::query::binary_expression const& expr,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const& val) {
         using operator_type = T;
         if (expr.corresponding()) {
@@ -709,7 +709,7 @@ public:
 
     [[nodiscard]] result_type operator()(
             ast::query::with_expression const& expr,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const& val) {
         name_scope scope { parent.query(), parent };
 
@@ -813,7 +813,7 @@ public:
     // table expressions
     [[nodiscard]] table_result operator()(
             ast::table::table_reference const& expr,
-            name_scope& scope) {
+            name_scope const& scope) {
         // FIXME: treat is_only()
         auto result = process_relation_reference(*expr.name(), scope);
         if (!result) {
@@ -941,7 +941,7 @@ public:
 
     [[nodiscard]] table_result operator()(
             ast::table::unnest const& expr,
-            name_scope&) {
+            name_scope const&) {
         // FIXME: impl
         context_.report(
                 sql_analyzer_code::unsupported_feature,
@@ -955,7 +955,7 @@ public:
 
     [[nodiscard]] table_result operator()(
             ast::table::join const& expr,
-            name_scope& scope) {
+            name_scope const& scope) {
         using from = ast::table::join_type;
         using to = trelation::join_kind;
         switch (*expr.operator_kind()) {
@@ -974,7 +974,7 @@ public:
 
     [[nodiscard]] table_result operator()(
             ast::table::subquery const& expr,
-            name_scope& scope) {
+            name_scope const& scope) {
         // FIXME: treat is_lateral
         if (expr.is_lateral()) {
             context_.report(
@@ -997,7 +997,7 @@ public:
 
     [[nodiscard]] table_result operator()( // NOLINT(*-cognitive-complexity)
             ast::table::apply const& expr,
-            name_scope& scope) {
+            name_scope const& scope) {
         auto operand = dispatch(*expr.operand(), scope);
         if (!operand) {
             return {};
@@ -1195,7 +1195,7 @@ public:
 
     [[nodiscard]] select_element_result operator()(
             ast::query::select_column const& elem,
-            name_scope& scope,
+            name_scope const& scope,
             trelation::project& target,
             relation_info& info) {
         if (!context_.acquire_columns(1, elem.region())) {
@@ -1304,7 +1304,7 @@ public:
     [[nodiscard]] bool operator()(
             ast::query::grouping_column const& elem,
             set_function_processor& processor,
-            name_scope& scope) {
+            name_scope const& scope) {
         if (elem.collation()) {
             context_.report(
                     sql_analyzer_code::unsupported_feature,
@@ -1352,7 +1352,7 @@ public:
 
     [[nodiscard]] std::unique_ptr<tscalar::expression> process_join_condition(
             ast::table::join_condition const& elem,
-            name_scope& scope,
+            name_scope const& scope,
             std::vector<relation_info>& left_relations,
             std::vector<relation_info>& right_relations) {
         // NOTE: the join condition can only refer the columns of the join operands (and the outer queries)
@@ -1569,20 +1569,20 @@ private:
 
     [[nodiscard]] result_type dispatch(
             ast::query::expression const& expr,
-            name_scope& parent,
+            name_scope const& parent,
             row_value_context const& val) {
         return ast::query::dispatch(*this, expr, parent, val);
     }
 
     [[nodiscard]] table_result dispatch(
             ast::table::expression const& expr,
-            name_scope& scope) {
+            name_scope const& scope) {
         return ast::table::dispatch(*this, expr, scope);
     }
 
     [[nodiscard]] select_element_result dispatch(
             ast::query::select_element const& elem,
-            name_scope& scope,
+            name_scope const& scope,
             trelation::project& project,
             relation_info& relation) {
         return ast::query::dispatch(*this, elem, scope, project, relation);
@@ -1591,7 +1591,7 @@ private:
     [[nodiscard]] bool dispatch(
             ast::query::grouping_element const& elem,
             set_function_processor& processor,
-            name_scope& scope) {
+            name_scope const& scope) {
         return ast::query::dispatch(*this, elem, processor, scope);
     }
 
@@ -1688,7 +1688,7 @@ private:
 
     [[nodiscard]] table_result process_from_clause(
             node_vector<ast::table::expression> const& elements,
-            name_scope& scope) {
+            name_scope const& scope) {
         if (elements.empty()) {
             // NOTE: postgres extension: w/o from clause
             // we'll treat it as VALUES()
@@ -1752,7 +1752,7 @@ private:
             trelation::join_kind join_type,
             bool natural,
             ast::table::join const& expr,
-            name_scope& scope,
+            name_scope const& scope,
             bool transpose = false) {
         auto left = dispatch(*expr.left(), scope);
         if (!left) {
@@ -1891,7 +1891,7 @@ analyze_query_expression_result analyze_query_expression(
         analyzer_context& context,
         trelation::graph_type& graph,
         ast::query::expression const& expression,
-        optional_ptr<name_scope> parent,
+        optional_ptr<name_scope const> parent,
         row_value_context const& value_context) {
     engine e { context, graph };
     if (parent) {

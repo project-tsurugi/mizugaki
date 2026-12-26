@@ -9,17 +9,13 @@ using ::takatori::util::double_pointer_extractor;
 using ::takatori::util::optional_ptr;
 using ::takatori::util::reference_list_view;
 
-name_scope::name_scope(query_scope& query, optional_ptr<name_scope> parent) noexcept :
+name_scope::name_scope(query_scope& query, optional_ptr<name_scope const> parent) noexcept :
     query_ { query },
     parent_ { std::move(parent) }
 {}
 
 query_scope& name_scope::query() const noexcept {
     return query_;
-}
-
-optional_ptr<name_scope>& name_scope::parent() noexcept {
-    return parent_;
 }
 
 optional_ptr<name_scope const> name_scope::parent() const noexcept {

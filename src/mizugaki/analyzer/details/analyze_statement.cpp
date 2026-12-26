@@ -656,7 +656,7 @@ public:
 
     [[nodiscard]] std::unique_ptr<trelation::filter> build_filter(
             ast::scalar::expression const& expr,
-            name_scope& scope) {
+            name_scope const& scope) {
         auto predicate = analyze_scalar_expression(
                 context_,
                 expr,
@@ -1758,7 +1758,7 @@ public:
 
     [[nodiscard]] std::vector<::yugawara::storage::index::key> build_index_keys(
             std::vector<ast::common::sort_element> const& source_keys,
-            name_scope& scope,
+            name_scope const& scope,
             ast::node_region region) {
         ::tsl::hopscotch_set<::yugawara::storage::column const*> saw_columns { source_keys.size() };
         auto index_keys = create_vector<::yugawara::storage::index::key>(source_keys.size());

@@ -68,7 +68,7 @@ class engine {
 public:
     explicit engine(
             analyzer_context& context,
-            name_scope& scope) noexcept :
+            name_scope const& scope) noexcept :
         context_ { context },
         scope_ { scope }
     {}
@@ -1645,7 +1645,7 @@ public:
 
 private:
     analyzer_context& context_;
-    name_scope& scope_;
+    name_scope const& scope_;
 
     ::yugawara::binding::factory factory_;
 
@@ -1710,7 +1710,7 @@ bool analyze_scalar_expression_result::saw_aggregate() const noexcept {
 result_type analyze_scalar_expression(
         analyzer_context& context,
         ast::scalar::expression const& expression,
-        name_scope& scope,
+        name_scope const& scope,
         value_context const& value_context) {
     engine e { context, scope };
     return e.process(expression, value_context);

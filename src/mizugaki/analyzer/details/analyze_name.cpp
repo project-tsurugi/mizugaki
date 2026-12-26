@@ -129,7 +129,7 @@ public:
     {}
 
     [[nodiscard]] std::unique_ptr<tscalar::expression> find_variable(
-            name_scope& scope,
+            name_scope const& scope,
             ast::name::name const& name) {
         auto alternatives = find_symbol(scope, name, {
                 symbol_kind::column_variable,
@@ -1006,7 +1006,7 @@ private:
 std::unique_ptr<tscalar::expression> analyze_variable_name(
         analyzer_context& context,
         ast::name::name const& name,
-        name_scope& scope) {
+        name_scope const& scope) {
     engine e { context, scope };
     return e.find_variable(scope, name);
 }

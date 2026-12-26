@@ -41,7 +41,7 @@ public:
      */
     explicit name_scope(
             query_scope& query,
-            ::takatori::util::optional_ptr<name_scope> parent = {}) noexcept;
+            ::takatori::util::optional_ptr<name_scope const> parent = {}) noexcept;
 
     ~name_scope() = default;
     name_scope(name_scope const&) = delete;
@@ -55,7 +55,6 @@ public:
      */
     [[nodiscard]] query_scope& query() const noexcept;
 
-    [[nodiscard]] ::takatori::util::optional_ptr<name_scope>& parent() noexcept;
     [[nodiscard]] ::takatori::util::optional_ptr<name_scope const> parent() const noexcept;
     [[nodiscard]] ::takatori::util::reference_list_view<::takatori::util::double_pointer_extractor<relation_info>> references() noexcept;
     [[nodiscard]] ::takatori::util::reference_list_view<::takatori::util::double_pointer_extractor<relation_info const>> references() const noexcept;
@@ -110,7 +109,7 @@ private:
     static constexpr position_type ambiguous = std::numeric_limits<position_type>::max();
 
     std::reference_wrapper<query_scope> query_;
-    ::takatori::util::optional_ptr<name_scope> parent_ {};
+    ::takatori::util::optional_ptr<name_scope const> parent_ {};
     std::deque<relation_info> owned_ {};
     std::vector<relation_info*> relations_ {};
     ::tsl::hopscotch_map<std::string, position_type, std::hash<std::string_view>, std::equal_to<>> name_map_ {};
