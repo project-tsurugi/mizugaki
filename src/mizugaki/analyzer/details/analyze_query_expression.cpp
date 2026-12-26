@@ -157,8 +157,7 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::expression const& expr,
             optional_ptr<query_scope> const&,
-            row_value_context const&,
-            bool) {
+            row_value_context const&) {
         context_.report(
                 sql_analyzer_code::unsupported_feature,
                 string_builder {}
@@ -169,29 +168,12 @@ public:
         return {};
     }
 
-    [[nodiscard]] result_type operator()(
+    [[nodiscard]] result_type operator()( // NOLINT(*-function-cognitive-complexity)
             ast::query::query const& expr,
             optional_ptr<query_scope> parent,
-            row_value_context const&,
-            bool continue_scope) {
-        if (continue_scope) {
-            // continue to use the parent scope
-            if (!parent) {
-                context_.report(
-                        sql_analyzer_code::unknown,
-                        "scope to continue is not available",
-                        expr.region());
-                return {};
-            }
-            return process_query(expr, *parent);
-        }
+            row_value_context const&) {
         query_scope scope { parent };
-        return process_query(expr, scope);
-    }
 
-    [[nodiscard]] result_type process_query( // NOLINT(*-function-cognitive-complexity)
-            ast::query::query const& expr,
-            query_scope& scope) {
         // FROM ...
         auto from = process_from_clause(expr.from(), scope);
         if (!from) {
@@ -466,19 +448,7 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::table_reference const& expr,
             optional_ptr<query_scope> parent,
-            row_value_context const&,
-            bool continue_scope) {
-        if (continue_scope) {
-            // continue to use the parent scope
-            if (!parent) {
-                context_.report(
-                        sql_analyzer_code::unknown,
-                        "scope to continue is not available",
-                        expr.region());
-                return {};
-            }
-            return process_relation_reference(*expr.name(), *parent);
-        }
+            row_value_context const&) {
         query_scope scope { parent };
         return process_relation_reference(*expr.name(), scope);
     }
@@ -486,27 +456,9 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::table_value_constructor const& expr,
             optional_ptr<query_scope> parent,
-            row_value_context const& val,
-            bool continue_scope) {
-        if (continue_scope) {
-            // continue to use the parent scope
-            if (!parent) {
-                context_.report(
-                        sql_analyzer_code::unknown,
-                        "scope to continue is not available",
-                        expr.region());
-                return {};
-            }
-            return process_table_value_constructor(expr, *parent, val);
-        }
-        query_scope scope { parent };
-        return process_table_value_constructor(expr, scope, val);
-    }
-
-    [[nodiscard]] result_type process_table_value_constructor(
-            ast::query::table_value_constructor const& expr,
-            query_scope& scope,
             row_value_context const& val) {
+        query_scope scope { parent };
+
         // compute row values only which is a row value constructor
         auto rows = create_vector<trelation::values::row>(expr.elements().size());
         for (auto&& row_value : expr.elements()) {
@@ -584,8 +536,7 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::binary_expression const& expr,
             optional_ptr<query_scope> parent,
-            row_value_context const& val,
-            bool) {
+            row_value_context const& val) {
         using kind = ast::query::binary_operator;
         switch (*expr.operator_kind()) {
             case kind::union_:
@@ -762,27 +713,9 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::with_expression const& expr,
             optional_ptr<query_scope> parent,
-            row_value_context const& val,
-            bool continue_scope) {
-        if (continue_scope) {
-            // continue to use the parent scope
-            if (!parent) {
-                context_.report(
-                        sql_analyzer_code::unknown,
-                        "scope to continue is not available",
-                        expr.region());
-                return {};
-            }
-            return process_with_common_table(expr, *parent, val);
-        }
-        query_scope scope { parent };
-        return process_with_common_table(expr, scope, val);
-    }
-
-    [[nodiscard]] result_type process_with_common_table(
-            ast::query::with_expression const& expr,
-            query_scope& scope,
             row_value_context const& val) {
+        query_scope scope { parent };
+
         if (expr.is_recursive()) {
             context_.report(
                     sql_analyzer_code::unsupported_feature,
@@ -796,8 +729,7 @@ public:
                 return {};
             }
         }
-        // continue right-hand-side query (continue to use the current scope)
-        return dispatch(*expr.expression(), scope, val, true);
+        return dispatch(*expr.expression(), scope, val);
     }
 
     [[nodiscard]] bool process_with_common_table_element(
@@ -806,7 +738,7 @@ public:
         trelation::graph_type subgraph {};
         engine subengine { context_, subgraph };
         query_scope common_table_scope { scope, { query_scope_feature::independent } };
-        auto result = subengine.dispatch(*element.expression(), common_table_scope, {}, false);
+        auto result = subengine.dispatch(*element.expression(), common_table_scope, {});
         if (!result) {
             return {};
         }
@@ -1640,9 +1572,8 @@ private:
     [[nodiscard]] result_type dispatch(
             ast::query::expression const& expr,
             optional_ptr<query_scope> parent,
-            row_value_context const& val,
-            bool continue_scope = false) {
-        return ast::query::dispatch(*this, expr, std::move(parent), val, continue_scope);
+            row_value_context const& val) {
+        return ast::query::dispatch(*this, expr, std::move(parent), val);
     }
 
     [[nodiscard]] table_result dispatch(
