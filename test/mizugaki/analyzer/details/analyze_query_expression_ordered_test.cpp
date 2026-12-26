@@ -1,8 +1,12 @@
 #include <mizugaki/analyzer/details/analyze_query_expression.h>
 
+#include <stdexcept>
+
 #include <gtest/gtest.h>
 
 #include <takatori/type/primitive.h>
+
+#include <takatori/scalar/binary.h>
 
 #include <takatori/relation/scan.h>
 #include <takatori/relation/values.h>
@@ -11,12 +15,21 @@
 #include <takatori/relation/intermediate/limit.h>
 #include <takatori/relation/intermediate/union.h>
 
+#include <yugawara/binding/extract.h>
+
+#include <yugawara/storage/column.h>
+#include <yugawara/storage/table.h>
+
+#include <mizugaki/ast/name/qualified.h>
+
+#include <mizugaki/ast/scalar/binary_expression.h>
 #include <mizugaki/ast/scalar/builtin_set_function_invocation.h>
 #include <mizugaki/ast/scalar/value_constructor.h>
 
 #include <mizugaki/ast/query/binary_expression.h>
 #include <mizugaki/ast/query/ordered_expression.h>
 #include <mizugaki/ast/query/query.h>
+#include <mizugaki/ast/query/select_asterisk.h>
 #include <mizugaki/ast/query/select_column.h>
 #include <mizugaki/ast/query/table_reference.h>
 #include <mizugaki/ast/query/table_value_constructor.h>
@@ -28,6 +41,8 @@
 namespace mizugaki::analyzer::details {
 
 using namespace ::mizugaki::analyzer::testing;
+
+using ::yugawara::binding::extract;
 
 using row_slice_type = trelation::intermediate::limit::row_slice_type;
 
@@ -54,6 +69,58 @@ protected:
                 select_v("b"),
         };
     }
+
+    // returns the sort key in the following query:
+    // SELECT <elements> FROM testing ORDER BY <key>
+    tscalar::expression const& sort_key(
+            trelation::graph_type& graph,
+            ast::common::rvalue_list<ast::query::select_element> elements,
+            ast::scalar::expression&& key) {
+        auto r = analyze_query_expression(
+                context(),
+                graph,
+                ast::query::ordered_expression {
+                        ast::query::query {
+                                elements,
+                                {
+                                        ast::table::table_reference { id("testing") },
+                                },
+                        },
+                        { std::move(key) },
+                },
+                main_scope_,
+                {});
+        if (!r) {
+            throw std::runtime_error(diagnostics());
+        }
+        auto&& limit = downcast<trelation::intermediate::limit>(r.output().owner());
+        auto&& prepare = *find_prev<trelation::project>(limit);
+        select_ = *find_prev<trelation::project>(prepare);
+        scan_ = find_prev<trelation::scan>(*select_); // or empty if there are set functions
+        return prepare.columns().at(0).value();
+    }
+
+    // returns the reference to the result column of the last sort_key()
+    tscalar::variable_reference result_column(std::size_t position) const {
+        return vref(select_->columns().at(position).variable());
+    }
+
+    // returns the reference to the table column in the last sort_key()
+    tscalar::variable_reference column_of(
+            std::shared_ptr<::yugawara::storage::table> const& table,
+            std::string_view name) const {
+        for (auto&& column : scan_->columns()) {
+            auto&& source = extract<::yugawara::storage::column>(column.source());
+            if (std::addressof(source.owner()) == table.get() && source.simple_name() == name) {
+                return vref(column.destination());
+            }
+        }
+        throw std::out_of_range { std::string { name } };
+    }
+
+    // the operators of the last sort_key()
+    ::takatori::util::optional_ptr<trelation::project const> select_ {};
+    ::takatori::util::optional_ptr<trelation::scan const> scan_ {};
 
     void invalid(sql_analyzer_code code, ast::query::expression const& expression) {
         trelation::graph_type graph {};
@@ -246,6 +313,174 @@ TEST_F(analyze_query_expression_ordered_test, query) {
 
     ASSERT_EQ(prepare.columns().size(), 1);
     EXPECT_EQ(prepare.columns()[0].value(), vref(scan.columns()[2].destination())); // w
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_alias) {
+    install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT v AS q FROM testing ORDER BY q
+    auto&& key = sort_key(
+            graph,
+            { ast::query::select_column { vref(id("v")), id("q") } },
+            vref(id("q")));
+    EXPECT_EQ(key, result_column(0));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_alias_hides_relation_column) {
+    install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT v AS w FROM testing ORDER BY w
+    auto&& key = sort_key(
+            graph,
+            { ast::query::select_column { vref(id("v")), id("w") } },
+            vref(id("w")));
+    EXPECT_EQ(key, result_column(0));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_implicit) {
+    install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT testing.w FROM testing ORDER BY w: result columns take precedence, even if they do not have an AS clause
+    auto&& key = sort_key(
+            graph,
+            { ast::query::select_column { vref(ast::name::qualified { id("testing"), id("w") }) } },
+            vref(id("w")));
+    EXPECT_EQ(key, result_column(0));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_alias_set_function) {
+    install_table("testing");
+    set_functions_->add(::yugawara::aggregate::declaration {
+            ::yugawara::aggregate::declaration::minimum_builtin_function_id + 1,
+            "count",
+            ttype::int8 {},
+            {},
+            true,
+    });
+    trelation::graph_type graph {};
+    // SELECT COUNT(*) AS q FROM testing ORDER BY q
+    auto&& key = sort_key(
+            graph,
+            {
+                    ast::query::select_column {
+                            ast::scalar::builtin_set_function_invocation {
+                                    ast::scalar::builtin_set_function_kind::count,
+                                    {},
+                                    {},
+                            },
+                            id("q"),
+                    },
+            },
+            vref(id("q")));
+    EXPECT_EQ(key, result_column(0));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_alias_precedes_implicit_name) {
+    install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT w, v AS w FROM testing ORDER BY w
+    auto&& key = sort_key(
+            graph,
+            {
+                    ast::query::select_column { vref(id("w")) },
+                    ast::query::select_column { vref(id("v")), id("w") },
+            },
+            vref(id("w")));
+    EXPECT_EQ(key, result_column(1));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_implicit_duplicated) {
+    auto table = install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT *, w FROM testing ORDER BY w
+    auto&& key = sort_key(
+            graph,
+            {
+                    ast::query::select_asterisk {},
+                    ast::query::select_column { vref(id("w")) },
+            },
+            vref(id("w")));
+    EXPECT_EQ(key, column_of(table, "w"));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_qualified) {
+    auto table = install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT v AS w FROM testing ORDER BY testing.w: refers to the relation
+    auto&& key = sort_key(
+            graph,
+            { ast::query::select_column { vref(id("v")), id("w") } },
+            vref(ast::name::qualified { id("testing"), id("w") }));
+    EXPECT_EQ(key, column_of(table, "w"));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_in_expression) {
+    auto table = install_table("testing");
+    trelation::graph_type graph {};
+    // SELECT v AS w FROM testing ORDER BY w || w: refers to the relation
+    auto&& key = sort_key(
+            graph,
+            { ast::query::select_column { vref(id("v")), id("w") } },
+            ast::scalar::binary_expression {
+                    vref(id("w")),
+                    ast::scalar::binary_operator::concatenation,
+                    vref(id("w")),
+            });
+    auto&& binary = downcast<tscalar::binary>(key);
+    EXPECT_EQ(binary.left(), column_of(table, "w"));
+    EXPECT_EQ(binary.right(), column_of(table, "w"));
+}
+
+TEST_F(analyze_query_expression_ordered_test, name_without_from) {
+    trelation::graph_type graph {};
+    // SELECT 1 AS q ORDER BY q
+    auto r = analyze_query_expression(
+            context(),
+            graph,
+            ast::query::ordered_expression {
+                    ast::query::query {
+                            { ast::query::select_column { literal(number("1")), id("q") } },
+                    },
+                    { vref(id("q")) },
+            },
+            main_scope_,
+            {});
+    ASSERT_TRUE(r) << diagnostics();
+    expect_no_error();
+    EXPECT_TRUE(r.explicitly_ordered());
+}
+
+TEST_F(analyze_query_expression_ordered_test, invalid_name_ambiguous) {
+    install_table("testing");
+    // SELECT v AS q, w AS q FROM testing ORDER BY q
+    invalid(sql_analyzer_code::column_ambiguous, ast::query::ordered_expression {
+            ast::query::query {
+                    {
+                            ast::query::select_column { vref(id("v")), id("q") },
+                            ast::query::select_column { vref(id("w")), id("q") },
+                    },
+                    { ast::table::table_reference { id("testing") } },
+            },
+            { vref(id("q")) },
+    });
+}
+
+TEST_F(analyze_query_expression_ordered_test, invalid_name_alias_in_expression) {
+    install_table("testing");
+    // SELECT v AS q FROM testing ORDER BY q || q
+    invalid(sql_analyzer_code::variable_not_found, ast::query::ordered_expression {
+            ast::query::query {
+                    { ast::query::select_column { vref(id("v")), id("q") } },
+                    { ast::table::table_reference { id("testing") } },
+            },
+            {
+                    ast::scalar::binary_expression {
+                            vref(id("q")),
+                            ast::scalar::binary_operator::concatenation,
+                            vref(id("q")),
+                    },
+            },
+    });
 }
 
 TEST_F(analyze_query_expression_ordered_test, table_reference) {

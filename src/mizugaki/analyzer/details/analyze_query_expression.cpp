@@ -141,8 +141,8 @@ private:
 /**
  * @brief ORDER BY and LIMIT which enclose the query expression to analyze.
  * @details Sort keys of a query specification (SELECT ...) can refer to its inside, that is, the relations in the
- *      FROM clause and set functions. Therefore, it receives the enclosing ones as an auxiliary argument, and
- *      processes them by itself. The other query expressions just ignore the argument.
+ *      FROM clause and set functions, as well as its result columns. Therefore, it receives the enclosing ones
+ *      as an auxiliary argument, and processes them by itself. The other query expressions just ignore the argument.
  * @attention never pass the received one to operands, or it would be applied only to the operand.
  */
 using enclosing_ordering = optional_ptr<ast::query::ordered_expression const>;
@@ -256,6 +256,8 @@ public:
 
         // SELECT ...
         relation_info info;
+        // positions of the columns with an AS clause, which take precedence over the others with the same name
+        ::tsl::hopscotch_set<std::size_t> explicit_names {};
         optional_ptr<trelation::project> select_columns {};
         {
             auto&& project = graph_.emplace<trelation::project>(std::vector<trelation::project::column> {});
@@ -272,6 +274,9 @@ public:
                 if (select.saw_aggregate) {
                     set_functions.activate();
                 }
+                if (has_explicit_name(*e)) {
+                    explicit_names.emplace(info.columns().size() - 1);
+                }
             }
             if (!context_.resolve(project)) {
                 return {};
@@ -280,9 +285,6 @@ public:
             project.input().connect_to(*output);
             output = project.output();
             select_columns = project;
-
-            // FIXME: impl expose projections for downstream operators
-            // scope.add(info);
         }
 
         // SELECT DISTINCT
@@ -303,12 +305,20 @@ public:
         // ORDER BY ... LIMIT ...
         optional_ptr<trelation::project> sort_columns {};
         if (enclosing) {
+            auto named_columns = collect_named_columns(info, explicit_names);
+            name_scope result_scope { scope.query(), scope };
+            result_scope.add_reference(named_columns);
             auto ordering = process_ordering(
                     *enclosing,
                     *output,
                     scope,
                     [&](ast::scalar::expression const& key) {
-                        auto result = analyze_scalar_expression(context_, key, scope);
+                        // NOTE: only plain names can refer to the result columns, and the others are analyzed
+                        //       in the same way as expressions in the SELECT clause
+                        auto result = analyze_scalar_expression(
+                                context_,
+                                key,
+                                is_plain_name(key) ? result_scope : scope);
                         if (result && result.saw_aggregate()) {
                             set_functions.activate();
                         }
@@ -361,6 +371,43 @@ public:
         // NOTE: the result is explicitly ordered only if ORDER BY is explicitly specified for this query
         result_type result { *output, std::move(info), static_cast<bool>(sort_columns) };
         result.ordering_processed() = static_cast<bool>(enclosing);
+        return result;
+    }
+
+    [[nodiscard]] static bool has_explicit_name(ast::query::select_element const& element) {
+        return element.node_kind() == ast::query::select_column::tag
+                && unsafe_downcast<ast::query::select_column>(element).name();
+    }
+
+    [[nodiscard]] static bool is_plain_name(ast::scalar::expression const& expr) {
+        return expr.node_kind() == ast::scalar::variable_reference::tag
+                && unsafe_downcast<ast::scalar::variable_reference>(expr).name()->node_kind() == ast::name::simple::tag;
+    }
+
+    /**
+     * @brief collects the result columns which ORDER BY clause can refer to by their names.
+     * @details If two or more columns have the same name, this only includes those with an AS clause.
+     *      The others just come from the relations in the FROM clause (e.g. `SELECT *, a`), and
+     *      they are still available as the columns of the relations.
+     *      The name is ambiguous only if two or more columns explicitly have it.
+     * @param columns all the result columns
+     * @param explicit_names the positions of the columns with an AS clause
+     * @return the collected columns
+     */
+    [[nodiscard]] static relation_info collect_named_columns(
+            relation_info const& columns,
+            ::tsl::hopscotch_set<std::size_t> const& explicit_names) {
+        relation_info result {};
+        std::size_t index = 0;
+        for (auto&& column : columns.columns()) {
+            if (auto&& name = column.identifier()) {
+                bool const unique = !columns.find(*name, column_filter::exported).is_ambiguous();
+                if (unique || explicit_names.contains(index)) {
+                    result.add(column);
+                }
+            }
+            ++index;
+        }
         return result;
     }
 
