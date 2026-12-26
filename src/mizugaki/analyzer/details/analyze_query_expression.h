@@ -29,18 +29,28 @@ public:
     /**
      * @brief returns whether or not the query expression explicitly requires the order of its result rows.
      * @details This is true only if the query expression itself has an ORDER BY clause
-     *      (including the body of WITH clause), and does not consider whether or not the output
-     *      relation is an ordered relation in the execution plan.
+     *      (including the body of WITH clause, and one which is enclosed only by LIMIT), and does not
+     *      consider whether or not the output relation is an ordered relation in the execution plan.
      *      That is, the ORDER BY clauses in the derived tables or subqueries never affect this.
      * @return true if the query expression explicitly requires the order of its result rows
      * @return false otherwise
      */
     [[nodiscard]] bool explicitly_ordered() const noexcept;
 
+    /**
+     * @brief returns whether or not ORDER BY and LIMIT which enclose the query expression were processed.
+     * @note This is only for analyzing the body of ordered_expression, and is always false in the result
+     *      of analyze_query_expression().
+     * @return true if the analysis of the body has processed them
+     * @return false if the caller must process them
+     */
+    [[nodiscard]] bool& ordering_processed() noexcept;
+
 private:
     ::takatori::util::optional_ptr<::takatori::relation::expression::output_port_type> output_ {};
     relation_info relation_ {};
     bool explicitly_ordered_ { false };
+    bool ordering_processed_ { false };
 };
 
 [[nodiscard]] analyze_query_expression_result analyze_query_expression(

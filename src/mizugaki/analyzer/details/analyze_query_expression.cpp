@@ -138,6 +138,15 @@ private:
     std::vector<relation_info> relations_ {};
 };
 
+/**
+ * @brief ORDER BY and LIMIT which enclose the query expression to analyze.
+ * @details Sort keys of a query specification (SELECT ...) can refer to its inside, that is, the relations in the
+ *      FROM clause and set functions. Therefore, it receives the enclosing ones as an auxiliary argument, and
+ *      processes them by itself. The other query expressions just ignore the argument.
+ * @attention never pass the received one to operands, or it would be applied only to the operand.
+ */
+using enclosing_ordering = optional_ptr<ast::query::ordered_expression const>;
+
 class engine {
 public:
     engine(
@@ -157,7 +166,8 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::expression const& expr,
             name_scope const&,
-            row_value_context const&) {
+            row_value_context const&,
+            enclosing_ordering const&) {
         context_.report(
                 sql_analyzer_code::unsupported_feature,
                 string_builder {}
@@ -171,7 +181,8 @@ public:
     [[nodiscard]] result_type operator()( // NOLINT(*-function-cognitive-complexity)
             ast::query::query const& expr,
             name_scope const& parent,
-            row_value_context const&) {
+            row_value_context const&,
+            enclosing_ordering const& enclosing) {
         name_scope scope { parent.query(), parent };
 
         // FROM ...
@@ -290,9 +301,11 @@ public:
         }
 
         // ORDER BY ... LIMIT ...
+        // NOTE: if this query also has its own ones, the enclosing ones must be applied after them
+        bool const use_enclosing = enclosing && expr.order_by().empty() && !expr.limit();
         auto ordering = process_ordering(
-                expr.order_by(),
-                expr.limit(),
+                use_enclosing ? enclosing->order_by() : expr.order_by(),
+                use_enclosing ? enclosing->fetch_first() : expr.limit(),
                 *output,
                 scope,
                 [&](ast::scalar::expression const& key) {
@@ -345,8 +358,53 @@ public:
                 output = aggregate_output;
             }
         }
-        // NOTE: the result is explicitly ordered only if ORDER BY is explicitly specified in this query
-        return { *output, std::move(info), static_cast<bool>(sort_columns) };
+        // NOTE: the result is explicitly ordered only if ORDER BY is explicitly specified for this query
+        result_type result { *output, std::move(info), static_cast<bool>(sort_columns) };
+        result.ordering_processed() = use_enclosing;
+        return result;
+    }
+
+    [[nodiscard]] result_type operator()(
+            ast::query::ordered_expression const& expr,
+            name_scope const& parent,
+            row_value_context const& val,
+            enclosing_ordering const&) {
+        auto body = dispatch(*expr.expression(), parent, val, expr);
+        if (!body) {
+            return {};
+        }
+        if (body.ordering_processed()) {
+            // NOTE: this is only about the ordering of this expression, and the enclosing one has not been processed yet
+            body.ordering_processed() = false;
+            return body;
+        }
+
+        // only the result columns of the body are available
+        name_scope scope { parent.query(), parent };
+        scope.add_reference(body.relation());
+        auto ordering = process_ordering(
+                expr.order_by(),
+                expr.fetch_first(),
+                body.output(),
+                scope,
+                [&](ast::scalar::expression const& key) -> analyze_scalar_expression_result {
+                    auto result = analyze_scalar_expression(context_, key, scope);
+                    if (result && result.saw_aggregate()) {
+                        context_.report(
+                                sql_analyzer_code::unsupported_feature,
+                                "set functions are not allowed in ORDER BY clause of this query expression",
+                                key.region());
+                        context_.clear_expression_resolution(result.release());
+                        return {};
+                    }
+                    return result;
+                });
+        if (!ordering.output) {
+            return {};
+        }
+        // NOTE: LIMIT keeps the order of the body
+        bool const ordered = ordering.sort_columns || body.explicitly_ordered();
+        return { *ordering.output, std::move(body.relation()), ordered };
     }
 
     /**
@@ -495,14 +553,16 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::table_reference const& expr,
             name_scope const& scope,
-            row_value_context const&) {
+            row_value_context const&,
+            enclosing_ordering const&) {
         return process_relation_reference(*expr.name(), scope);
     }
 
     [[nodiscard]] result_type operator()(
             ast::query::table_value_constructor const& expr,
             name_scope const& scope,
-            row_value_context const& val) {
+            row_value_context const& val,
+            enclosing_ordering const&) {
         // compute row values only which is a row value constructor
         auto rows = create_vector<trelation::values::row>(expr.elements().size());
         for (auto&& row_value : expr.elements()) {
@@ -580,7 +640,8 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::binary_expression const& expr,
             name_scope const& parent,
-            row_value_context const& val) {
+            row_value_context const& val,
+            enclosing_ordering const&) {
         using kind = ast::query::binary_operator;
         switch (*expr.operator_kind()) {
             case kind::union_:
@@ -757,7 +818,8 @@ public:
     [[nodiscard]] result_type operator()(
             ast::query::with_expression const& expr,
             name_scope const& parent,
-            row_value_context const& val) {
+            row_value_context const& val,
+            enclosing_ordering const&) {
         name_scope scope { parent.query(), parent };
 
         if (expr.is_recursive()) {
@@ -1617,8 +1679,9 @@ private:
     [[nodiscard]] result_type dispatch(
             ast::query::expression const& expr,
             name_scope const& parent,
-            row_value_context const& val) {
-        return ast::query::dispatch(*this, expr, parent, val);
+            row_value_context const& val,
+            enclosing_ordering const& enclosing = {}) {
+        return ast::query::dispatch(*this, expr, parent, val, enclosing);
     }
 
     [[nodiscard]] table_result dispatch(
@@ -1932,6 +1995,10 @@ relation_info& analyze_query_expression_result::relation() noexcept {
 
 bool analyze_query_expression_result::explicitly_ordered() const noexcept {
     return explicitly_ordered_;
+}
+
+bool& analyze_query_expression_result::ordering_processed() noexcept {
+    return ordering_processed_;
 }
 
 analyze_query_expression_result analyze_query_expression(
