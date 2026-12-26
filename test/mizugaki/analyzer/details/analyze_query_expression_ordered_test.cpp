@@ -673,6 +673,38 @@ TEST_F(analyze_query_expression_ordered_test, table_value_constructor) {
     EXPECT_EQ(limit.row_slice(), (row_slice_type { {}, 1 }));
 }
 
+TEST_F(analyze_query_expression_ordered_test, region) {
+    install_table("testing");
+    auto name = add_comment("v");
+    auto direction = add_comment("DESC");
+    auto count = add_comment("10");
+
+    // SELECT v FROM testing ORDER BY v DESC [LIMIT 10]
+    auto region = [&](bool limit) {
+        trelation::graph_type graph {};
+        ast::query::ordered_expression expr {
+                select_v(),
+                {
+                        {
+                                vref(id("v")),
+                                {},
+                                ast::common::ordering_specification::desc,
+                                {},
+                                name | direction,
+                        },
+                },
+        };
+        if (limit) {
+            expr.fetch_first() = std::make_unique<ast::scalar::literal_expression>(number("10"), count);
+        }
+        auto r = analyze_query_expression(context(), graph, expr, main_scope_, {});
+        EXPECT_TRUE(r) << diagnostics();
+        return r.output().owner().region();
+    };
+    EXPECT_EQ(region(false), context().convert(name | direction));
+    EXPECT_EQ(region(true), context().convert(name | count));
+}
+
 TEST_F(analyze_query_expression_ordered_test, nested_limit) {
     install_table("testing");
     trelation::graph_type graph {};

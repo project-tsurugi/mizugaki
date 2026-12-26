@@ -708,7 +708,8 @@ public:
             if (sort_limit) {
                 // NOTE: combine previous ORDER BY operation to represent a "top-k" operator
                 sort_limit->row_slice().count() = *nrows;
-                // FIXME: update region
+                sort_limit->region() = context_.convert(
+                        expr.order_by().front().region() | fetch_first->region());
             } else {
                 auto&& slice = graph_.insert(context_.create<trelation::intermediate::limit>(
                         fetch_first->region(),
